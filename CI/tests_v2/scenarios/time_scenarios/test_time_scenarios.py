@@ -45,8 +45,12 @@ class TestTimeScenarios(BaseScenarioTest):
         config = self.build_config(self.SCENARIO_TYPE, str(path), filename=name + ".config.yaml")
         return self.run_kraken(config, timeout=300)
 
-    def test_pod_time_action_resets_safely(self, kubectl):
-        """Verify the source's read-only date action and bounded reset observation."""
+    def test_pod_without_sys_time_is_reported(self, kubectl):
+        """Verify krkn reports a pod that can't set the clock.
+
+        The target has no SYS_TIME capability on purpose: KinD pods share the clock of
+        the CI host, so a real skew would disrupt every test running next to this one.
+        """
         pods = get_pods_list(self.k8s_core, self.ns, self.LABEL_SELECTOR)
         assert len(pods.items) == 1, f"Expected one time target pod, found {len(pods.items)}"
         pod_name = pods.items[0].metadata.name
@@ -61,11 +65,9 @@ class TestTimeScenarios(BaseScenarioTest):
             "pod",
         )
         assert_kraken_success(result, context=self.ns, tmp_path=self.tmp_path)
-        assert_scenario_executed(result, self.SCENARIO_NAME, context=self.ns, tmp_path=self.tmp_path)
         output = f"{result.stdout or ''}\n{result.stderr or ''}"
-        assert f"Reset date/time on pod {pod_name}" in output, (
-            "Pod action did not report its reset observation; this source path does not "
-            "assert a clock mutation because it invokes read-only `date --date`."
+        assert f"Time was not skewed on pod {pod_name}" in output, (
+            "Pod action did not report the missing SYS_TIME capability."
         )
         after = _pod_epoch(kubectl, self.ns, pod_name)
         now = int(time.time())

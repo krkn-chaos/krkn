@@ -58,24 +58,29 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
             return 0
 
     def pod_exec(
-        self, pod_name, command, namespace, container_name, kubecli: KrknKubernetes
+        self, pod_name, command, namespace, container_name, kubecli: KrknKubernetes, retries=5
     ):
-        for i in range(5):
-            response = kubecli.exec_cmd_in_pod(
-                command, pod_name, namespace, container_name
-            )
-            if not response:
-                time.sleep(2)
-                continue
-            elif (
-                "unauthorized" in response.lower()
-                or "authorization" in response.lower()
-            ):
-                time.sleep(2)
-                continue
-            else:
-                break
-        return response
+        """
+        Execute a command in a pod, retrying while the skewed clock makes the API or
+        the kubelet reject requests.
+
+        Returns:
+            Command output or False if every attempt failed
+        """
+        for _ in range(retries):
+            try:
+                response = kubecli.exec_cmd_in_pod(
+                    command, pod_name, namespace, container_name
+                )
+                if response and not (
+                    "unauthorized" in response.lower()
+                    or "authorization" in response.lower()
+                ):
+                    return response
+            except Exception as e:
+                logging.warning(f"Transient error in pod_exec for {pod_name}: {e}")
+            time.sleep(2)
+        return False
 
     def exec_with_shell_fallback(self, command, pod_name, namespace, container_name, kubecli: KrknKubernetes, max_retries=3):
         """
@@ -163,7 +168,8 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                 logging.warning(
                     f'ntp unactive on node {node_name} skewing {"time" if action == "skew_time" else "date"} to {param}'
                 )
-                self.pod_exec(skew_pod_name, skew_command, pod_namespace, None, kubecli)
+                if self.pod_exec(skew_pod_name, skew_command, pod_namespace, None, kubecli) is False:
+                    logging.error(f"failed to execute skew command in pod {skew_pod_name}")
             else:
                 logging.info(
                     f'ntp active in cluster node, {"time" if action == "skew_time" else "date"} skewing will have no effect, skipping'
@@ -198,9 +204,9 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
             return "node", node_names
 
         elif "pod" in scenario["object_type"]:
-            skew_command = "date --date "
+            skew_command = "date -s "
             if scenario["action"] == "skew_date":
-                skewed_date = "00-01-01"
+                skewed_date = "2000-01-01"
                 skew_command += skewed_date
             elif scenario["action"] == "skew_time":
                 skewed_time = "01:01:01"
@@ -249,21 +255,24 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                 )
 
                 raise RuntimeError()
+            # Look up every container before changing any clock. Where the control plane
+            # shares the skewed clock, the API rejects requests until it recovers.
+            container_names = [
+                self.get_container_name(pod[0], pod[1], kubecli, container_name)
+                for pod in pod_names
+            ]
             pod_counter = 0
             for pod in pod_names:
                 if len(pod) > 1:
-                    selected_container_name = self.get_container_name(
-                        pod[0],
-                        pod[1],
-                        kubecli,
-                        container_name,
-                    )
+                    selected_container_name = container_names[pod_counter]
                     pod_exec_response = self.pod_exec(
                         pod[0],
                         skew_command,
                         pod[1],
                         selected_container_name,
                         kubecli,
+                        # after the first skew the API may need a while to recover
+                        retries=5 if pod_counter == 0 else 30,
                     )
                     if pod_exec_response is False:
                         logging.error(
@@ -296,7 +305,14 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                         # sys.exit(1)
                         raise RuntimeError()
                     pod_names[pod_counter].append(selected_container_name)
-                logging.info("Reset date/time on pod " + str(pod[0]))
+                if "not permitted" in pod_exec_response.lower():
+                    logging.error(
+                        "Time was not skewed on pod %s: container %s needs the "
+                        "SYS_TIME capability to change the clock"
+                        % (pod[0], selected_container_name)
+                    )
+                else:
+                    logging.info("Reset date/time on pod " + str(pod[0]))
                 pod_counter += 1
             return "pod", pod_names
 
@@ -336,6 +352,7 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
     def check_date_time(self, object_type, names, kubecli: KrknKubernetes):
         skew_command = "date"
         not_reset = []
+        unreachable = []
         max_retries = 30
         if object_type == "node":
             for node_name in names:
@@ -355,8 +372,8 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                         "waiting 10 seconds and retrying" % node_name
                     )
 
-                    node_datetime_string = kubecli.exec_cmd_in_pod(
-                        [skew_command], check_pod_name, "default"
+                    node_datetime_string = self.pod_exec(
+                        check_pod_name, [skew_command], "default", None, kubecli
                     )
                     node_datetime = self.string_to_date(node_datetime_string)
                     counter += 1
@@ -365,6 +382,8 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                             "Date and time in node %s didn't reset properly" % node_name
                         )
                         not_reset.append(node_name)
+                        if node_datetime_string is False:
+                            unreachable.append(node_name)
                         break
                 if counter < max_retries:
                     logging.info("Date in node " + str(node_name) + " reset properly")
@@ -384,10 +403,10 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                         "Date/time on pod %s still not reset, "
                         "waiting 10 seconds and retrying" % pod_name[0]
                     )
-                    pod_datetime = self.pod_exec(
+                    pod_datetime_string = self.pod_exec(
                         pod_name[0], skew_command, pod_name[1], pod_name[2], kubecli
                     )
-                    pod_datetime = self.string_to_date(pod_datetime)
+                    pod_datetime = self.string_to_date(pod_datetime_string)
                     counter += 1
                     if counter > max_retries:
                         logging.error(
@@ -395,9 +414,13 @@ class TimeActionsScenarioPlugin(AbstractScenarioPlugin):
                             % pod_name[0]
                         )
                         not_reset.append(pod_name[0])
+                        if pod_datetime_string is False:
+                            unreachable.append(pod_name[0])
                         break
                 if counter < max_retries:
                     logging.info("Date in pod " + str(pod_name[0]) + " reset properly")
+        if unreachable:
+            raise RuntimeError(f"could not read the clock of {', '.join(unreachable)}")
         return not_reset
 
     def get_scenario_types(self) -> list[str]:

@@ -9,5 +9,3 @@ spec:
   - name: app
     image: ubuntu:24.04
     command: ["bash", "-c", "while true; do date +%s; sleep 5; done"]
-    securityContext:
-      privileged: true
