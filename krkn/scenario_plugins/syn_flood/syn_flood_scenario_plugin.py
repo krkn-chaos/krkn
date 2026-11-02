@@ -47,6 +47,14 @@ class SynFloodScenarioPlugin(AbstractScenarioPlugin):
             else:
                 target_services = [config["target-service"]]
 
+            if not target_services:
+                logging.error(
+                    f"SynFloodScenarioPlugin no service in namespace "
+                    f"{config['namespace']} matches label "
+                    f"{config['target-service-label']}"
+                )
+                return 1
+
             for target in target_services:
                 if not lib_telemetry.get_lib_kubernetes().service_exists(
                     target, config["namespace"]
@@ -131,6 +139,11 @@ class SynFloodScenarioPlugin(AbstractScenarioPlugin):
 
         if len(missing) > 0:
             raise Exception(f"{(',').join(missing)} parameter(s) are missing")
+
+        # bool is an int too; fewer than 1 pod would leave nothing to wait for
+        pods = config["number-of-pods"]
+        if not isinstance(pods, int) or isinstance(pods, bool) or pods < 1:
+            raise Exception("number-of-pods must be a positive integer")
 
         if not config["target-service"] and not config["target-service-label"]:
             raise Exception("you have either to set a target service or a label")
