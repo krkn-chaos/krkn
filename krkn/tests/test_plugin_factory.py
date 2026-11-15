@@ -233,7 +233,7 @@ class TestPlugins(unittest.TestCase):
             plugins = Plugins([self.plugin_step1])
 
             with self.assertRaises(Exception) as context:
-                plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+                plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             self.assertIn("expected list", str(context.exception))
         finally:
@@ -252,7 +252,7 @@ class TestPlugins(unittest.TestCase):
             plugins = Plugins([self.plugin_step1])
 
             with self.assertRaises(Exception) as context:
-                plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+                plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             self.assertIn("expected a list of dict's", str(context.exception))
         finally:
@@ -273,7 +273,7 @@ class TestPlugins(unittest.TestCase):
             plugins = Plugins([self.plugin_step1])
 
             with self.assertRaises(Exception) as context:
-                plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+                plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             self.assertIn("missing 'id' field", str(context.exception))
         finally:
@@ -294,7 +294,7 @@ class TestPlugins(unittest.TestCase):
             plugins = Plugins([self.plugin_step1])
 
             with self.assertRaises(Exception) as context:
-                plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+                plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             self.assertIn("missing 'config' field", str(context.exception))
         finally:
@@ -320,7 +320,7 @@ class TestPlugins(unittest.TestCase):
             plugins = Plugins([plugin_step])
 
             with self.assertRaises(Exception) as context:
-                plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+                plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             self.assertIn("Invalid step", str(context.exception))
             self.assertIn("expected one of", str(context.exception))
@@ -361,7 +361,7 @@ class TestPlugins(unittest.TestCase):
 
         try:
             plugins = Plugins([plugin_step])
-            plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+            plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             # Verify schema was called
             mock_schema.assert_called_once()
@@ -404,7 +404,7 @@ class TestPlugins(unittest.TestCase):
             plugins = Plugins([plugin_step])
 
             with self.assertRaises(Exception) as context:
-                plugins.run(temp_file, "/path/to/kubeconfig", "/path/to/kraken_config", "test-uuid")
+                plugins.run(temp_file, "/path/to/kubeconfig", "test-uuid")
 
             self.assertIn("failed", str(context.exception))
         finally:
@@ -445,7 +445,7 @@ class TestPlugins(unittest.TestCase):
 
         try:
             plugins = Plugins([plugin_step])
-            plugins.run(temp_file, "/custom/kubeconfig", "/path/to/kraken_config", "test-uuid")
+            plugins.run(temp_file, "/custom/kubeconfig", "test-uuid")
 
             # Verify kubeconfig_path was set
             self.assertEqual(mock_input_instance.kubeconfig_path, "/custom/kubeconfig")
