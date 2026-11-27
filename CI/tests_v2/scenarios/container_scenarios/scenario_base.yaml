@@ -4,7 +4,7 @@ scenarios:
     namespace: "default"
     label_selector: "scenario=container"
     container_name: "fedtools"
-    action: 1
+    action: 15
     count: 1
     expected_recovery_time: 120
     exclude_label: ""
