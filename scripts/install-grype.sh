@@ -25,5 +25,6 @@ echo "$grype_sha  $TMP_DIR/$asset" | sha256sum --check --status || {
 }
 tar -xzf "$TMP_DIR/$asset" -C "$TMP_DIR" grype
 install -m 0755 "$TMP_DIR/grype" "$BIN_DIR/grype"
+
 echo "$BIN_DIR" >> "$GITHUB_PATH"
 "$BIN_DIR/grype" version
