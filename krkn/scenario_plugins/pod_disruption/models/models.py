@@ -18,6 +18,8 @@ class InputParams:
     def __init__(self, config: dict[str,any] = None):
         if config:
             self.kill = config["kill"] if "kill" in config else 1
+            if not isinstance(self.kill, int) or isinstance(self.kill, bool) or self.kill < 0:
+                raise ValueError(f"Invalid value '{self.kill}' for 'kill' in config. Must be a non-negative integer.")
             self.timeout = config["timeout"] if "timeout" in config else 120
             self.duration = config["duration"] if "duration" in config else 10
             self.execution = config["execution"] if "execution" in config else "serial"
@@ -30,6 +32,9 @@ class InputParams:
             self.node_label_selector = config["node_label_selector"] if "node_label_selector" in config else ""
             self.node_names = config["node_names"] if "node_names" in config else []
             self.exclude_label = config["exclude_label"] if "exclude_label" in config else ""
+            self.force = config["force"] if "force" in config else False
+            if not isinstance(self.force, bool):
+                raise ValueError(f"Invalid value '{self.force}' for 'force' in config. Must be a boolean (true/false).")
 
     namespace_pattern: str
     krkn_pod_recovery_time: int
@@ -42,3 +47,4 @@ class InputParams:
     node_label_selector: str
     node_names: list
     exclude_label: str
+    force: bool
