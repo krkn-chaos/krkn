@@ -98,8 +98,3 @@ def power_limit_w_values(value) -> list[int]:
     if any(not re.fullmatch(r"[1-9][0-9]{0,6}", item) or int(item) > 0xFFFFFFFF // 1000 for item in values):
         raise ValueError("GPU_POWER_LIMIT_W requires positive whole watts representable in milliwatts")
     return [int(item) for item in values]
-
-
-def is_gpu_resource(name: str, resource_name: str = "nvidia.com/gpu") -> bool:
-    """Match GPU resources without including unrelated NVIDIA devices."""
-    return name in (resource_name, "nvidia.com/gpu", "nvidia.com/gpu.shared") or name.startswith("nvidia.com/mig-")

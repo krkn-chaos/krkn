@@ -21,9 +21,10 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from krkn_lib.gpu.local import MEMORY_FIELDS, snapshot_local_gpus
+from krkn_lib.gpu.resources import is_gpu_resource
 
 from .common import Device, MIB, POD_RESOURCES_SOCKET, WorkerError
-from .parameters import csv_values, is_gpu_resource
+from .parameters import csv_values
 
 
 def normalize_uuid(value):

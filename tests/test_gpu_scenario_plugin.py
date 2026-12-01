@@ -75,8 +75,8 @@ class GpuScenarioPluginTests(unittest.TestCase):
         deploy.assert_not_called()
 
     def test_pod_targeting_groups_and_rejects_bad_matching_pods(self):
-        def pod(name, node, gpu=True, phase="Running"):
-            resources = {"nvidia.com/mig-1g.5gb": "1"} if gpu else {}
+        def pod(name, node, gpu=True, phase="Running", resource="nvidia.com/mig-1g.5gb"):
+            resources = {resource: "1"} if gpu else {}
             container = SimpleNamespace(resources=SimpleNamespace(limits=resources, requests={}))
             return SimpleNamespace(
                 metadata=SimpleNamespace(namespace="target", name=name, uid=name + "-uid"),
@@ -84,7 +84,8 @@ class GpuScenarioPluginTests(unittest.TestCase):
             )
 
         lib = SimpleNamespace(cli=SimpleNamespace(list_namespaced_pod=MagicMock(return_value=SimpleNamespace(
-            items=[pod("a", "node-1"), pod("a", "node-1"), pod("b", "node-1"), pod("c", "node-2")],
+            items=[pod("a", "node-1"), pod("a", "node-1"), pod("b", "node-1"),
+                   pod("c", "node-2", resource="nvidia.com/gpu.other")],
             metadata=SimpleNamespace(_continue=None),
         ))))
         selected = self.plugin._select_pods(lib, "target", "app=gpu", {})

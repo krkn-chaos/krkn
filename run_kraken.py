@@ -588,6 +588,19 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             logging.error("Pre-chaos health check failed and exit_on_failure is True; exiting")
             return 4
 
+        upload_elastic_telemetry = enable_elastic
+        if enable_elastic:
+            gpu_run = "gpu_scenarios" in configured_types
+            try:
+                elastic_search.prepare_telemetry_index(
+                    elastic_telemetry_index, require_gpu=gpu_run
+                )
+            except Exception as exc:
+                safe_logger.error(
+                    f"Could not prepare telemetry index {elastic_telemetry_index}: {exc}"
+                )
+                upload_elastic_telemetry = not gpu_run
+
         # Start all health check plugins discovered via config_key_map.
         # Returns list of (plugin, worker_thread, telemetry_queue);
         # worker_thread is None for self-threading plugins (e.g. virt).
@@ -880,7 +893,7 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             except Exception as e:
                 logging.exception("Failed to generate HTML report: %s", e)
 
-        if enable_elastic:
+        if upload_elastic_telemetry:
             result = elastic_search.push_telemetry(
                 decoded_chaos_run_telemetry, elastic_telemetry_index
             )

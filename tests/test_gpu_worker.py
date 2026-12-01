@@ -207,6 +207,8 @@ class ParameterTests(unittest.TestCase):
         pb2_grpc = types.SimpleNamespace(PodResourcesListerStub=Stub)
         with mock.patch.dict(sys.modules, {"grpc": grpc, "podresources_pb2": pb2, "podresources_pb2_grpc": pb2_grpc}):
             self.assertEqual(devices.pod_resource_devices(targets, "/socket"), [UUID0])
+            pod.containers[0].devices[0].resource_name = "nvidia.com/gpu.other"
+            self.assertEqual(devices.pod_resource_devices(targets, "/socket"), [UUID0])
         pod.containers[0].devices[0].resource_name = "example.com/accelerator"
         with mock.patch.dict(sys.modules, {"grpc": grpc, "podresources_pb2": pb2, "podresources_pb2_grpc": pb2_grpc}):
             self.assertEqual(
