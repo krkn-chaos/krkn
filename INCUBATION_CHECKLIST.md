@@ -52,7 +52,7 @@ _The project has been adopted by the following organizations in a testing and in
 
 - [x] **Engage with domain-specific TAG(s) to present the technical architecture of the project.**
 
-Krkn engaged with TAG Operational Resilience on 1 July 2026; see the [meeting notes from the TAG Operational Resilience session](https://notes.cncf.io/archive/PCPgM-CMR0aBLhSQlQjD0w#TAG-Operational-Resilience-July-1st-2026-AMER). No recording is available for that session. Krkn also presented to the TAG on 11 March 2025 ([meeting link](https://zoom-lfx.platform.linuxfoundation.org/meeting/95319413756?password=a945340e-f322-437f-9653-cbf3f05ada69)).
+Krkn engaged with TAG Operational Resilience on 1 July 2026; see the [meeting notes from the TAG Operational Resilience session](https://notes.cncf.io/archive/PCPgM-CMR0aBLhSQlQjD0w#TAG-Operational-Resilience-July-1st-2026-AMER). No recording is available for that session.
 
 ### Required
 
