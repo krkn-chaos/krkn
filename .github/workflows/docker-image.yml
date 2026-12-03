@@ -11,6 +11,9 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  static-analysis:
+    uses: ./.github/workflows/static-analysis.yml
+
   security-scan-source:
     name: Security Scan - Source Code & Dependencies
     runs-on: ubuntu-latest
@@ -62,6 +65,7 @@ jobs:
         echo "" >> $GITHUB_STEP_SUMMARY
 
   build:
+    needs: static-analysis
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
