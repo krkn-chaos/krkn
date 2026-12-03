@@ -242,7 +242,7 @@ Contributor activity is visible via [GitHub Insights](https://github.com/krkn-ch
 
 - [x] **Roadmap change process is documented.**
 
-Krkn's public [ROADMAP.md](https://github.com/krkn-chaos/krkn/blob/main/ROADMAP.md) tracks planned work; feature priorities are decided by Maintainer consensus, with a vote available when requested. Krkn Operator publishes release-scoped plans in its [repository roadmap](https://github.com/krkn-chaos/krkn-operator/blob/main/ROADMAP.md), with linked issues for tracking. A public feature-prioritization vote and public roadmap meetings are being prepared; these are planned activities, not yet established practices.
+Krkn's public [ROADMAP.md](https://github.com/krkn-chaos/krkn/blob/main/ROADMAP.md) tracks planned work; feature priorities are decided by Maintainer consensus, with a vote available when requested. Krkn Operator publishes release-scoped plans in its [repository roadmap](https://github.com/krkn-chaos/krkn-operator/blob/main/ROADMAP.md), with linked issues for tracking. A public feature-prioritization process and public roadmap meetings have been prepared and are expected to begin shortly; dates and recordings will be added as meetings are scheduled and held.
 
 - [x] **History of regular, quality releases.**
 
@@ -265,7 +265,7 @@ Krkn is a chaos and resiliency testing tool for Kubernetes environments, documen
 
 - [x] **Document and maintain a public roadmap or other forward looking planning document or tracking mechanism.**
 
-Krkn maintains a public [project roadmap](https://github.com/krkn-chaos/krkn/blob/main/ROADMAP.md) of ongoing and planned work. Krkn Operator has a fixed nine-week release cadence and publishes the scope for current and previous releases in its [repository roadmap](https://github.com/krkn-chaos/krkn-operator/blob/main/ROADMAP.md) and [release documentation](https://krkn-chaos.dev/docs/krkn-operator/versions/v1.1.0/releases/). These release plans provide a forward-looking schedule and feature-level tracking for the subproject. Public feature voting and roadmap meetings are being prepared and are not described here as already operational.
+Krkn maintains a public [project roadmap](https://github.com/krkn-chaos/krkn/blob/main/ROADMAP.md) of ongoing and planned work. Krkn Operator has a fixed nine-week release cadence and publishes the scope for current and previous releases in its [repository roadmap](https://github.com/krkn-chaos/krkn-operator/blob/main/ROADMAP.md) and [release documentation](https://krkn-chaos.dev/docs/krkn-operator/versions/v1.1.0/releases/). These release plans provide a forward-looking schedule and feature-level tracking for the subproject. A public feature-prioritization process and roadmap meetings have been prepared; their dates and recordings will be added as the schedule is set and the meetings take place.
 
 - [x] **Document overview of project architecture and software design that demonstrates viable cloud native use cases, as part of the project's documentation. _This can also be satisfied by completing a General Technical Review and capturing the output in the project's documentation._**
 
