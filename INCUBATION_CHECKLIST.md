@@ -140,7 +140,7 @@ The contributor path is Contributor → Member → Maintainer → Owner. To qual
 
 - [ ] **Demonstrate usage of the maintainer lifecycle with outcomes, either through the addition or replacement of maintainers as project events have required.**
 
-The current roster has two Owners, four Maintainers, and one Member, including Darshan Jain ([@ddjain](https://github.com/ddjain)). The roster confirms the present team, but it does not record a dated promotion, replacement, or other maintainer-lifecycle outcome; that evidence remains to be added.
+The current roster comprises two Owners, four Maintainers, and one Member. It confirms the present team, but does not record a dated promotion, replacement, or other maintainer-lifecycle outcome; that evidence remains to be added.
 
 - [ ] **Maintainer affiliations are current and a policy is in place requiring updates within 30 days of employment changes.** _(If affiliations have lapsed, document how the project identified and corrected them.)_
 
