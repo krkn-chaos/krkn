@@ -10,11 +10,10 @@ Assisted By: Claude Code
 """
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from krkn.scenario_plugins.network_chaos_ng.network_chaos_ng_scenario_plugin import NetworkChaosNgScenarioPlugin
 from krkn.scenario_plugins.network_chaos_ng.modules import utils
-from unittest.mock import MagicMock
 
 from krkn.scenario_plugins.network_chaos_ng.models import (
     NetworkChaosConfig,
@@ -174,6 +173,16 @@ class TestNetworkChaosConfigValidation(unittest.TestCase):
             ),
             f"errors={errors}",
         )
+
+    def test_node_scenario_with_target_and_null_selector_passes(self):
+        errors = NetworkFilterConfig(
+            **self._base_config(
+                id="node_network_filter",
+                target="worker-1",
+                label_selector=None,
+            )
+        ).validate()
+        self.assertEqual(errors, [])
 
     def test_pod_scenario_with_selector_only_passes(self):
         errors = NetworkFilterConfig(
