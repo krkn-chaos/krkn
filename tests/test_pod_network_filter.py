@@ -19,6 +19,7 @@ from krkn.scenario_plugins.network_chaos_ng.models import (
 )
 from krkn.scenario_plugins.network_chaos_ng.modules.pod_network_filter import (
     PodNetworkFilterModule,
+    _RC_MARKER as _RC,
 )
 
 MODULE = "krkn.scenario_plugins.network_chaos_ng.modules.pod_network_filter"
@@ -62,124 +63,153 @@ class PodFilterTestBase(unittest.TestCase):
         self.config = _make_config()
         self.module = PodNetworkFilterModule(self.config, self.mock_kubecli)
 
-        # default behaviors for a healthy single-container target
         self.mock_kubernetes.check_if_pod_exists.return_value = True
         self.mock_kubernetes.get_pod_info.return_value = _make_pod_info()
         self.mock_kubernetes.get_container_ids.return_value = ["abc123"]
         self.mock_kubernetes.get_pod_pids.return_value = ["1111"]
-        # netns filter returns the same pids (all non-host-netns)
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = "1111"
+        self.exec_outputs = {}
+        self.mock_kubernetes.exec_cmd_in_pod.side_effect = self._exec
+
+    def _exec(self, cmds, *args, **kwargs):
+        """Answers helper-pod commands by kind (filter / netns path / iptables-save)."""
+        cmd = cmds[0]
+        for key, out in self.exec_outputs.items():
+            if key in cmd:
+                return out(cmd) if callable(out) else out
+        return ""
+
+
+FILTER = "readlink /proc/$p/ns/net"
+NETNS = "/proc/1/root/var/run/netns/*"
+SAVE = "iptables-save"
+CLEAN = f"{_RC}0\n"
 
 
 class TestResolveTargetPids(PodFilterTestBase):
-    """Host-netns PID filtering at resolution time (fix 1, plugin side)."""
+    def resolve(self, **kw):
+        return self.module._resolve_target_pids(
+            "target-pod", "abc123", "helper-pod", "helper-ctr", False, **kw
+        )
 
-    def test_host_netns_pids_are_filtered_out(self):
-        # krkn-lib returns conmon (host netns) + container process;
-        # the plugin's defensive filter must drop conmon
+    def test_host_netns_pids_are_dropped(self):
         self.mock_kubernetes.get_pod_pids.return_value = ["17097", "17099"]
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = "17099"
+        self.exec_outputs[FILTER] = "net:[2] 17099\n"
+        self.assertEqual(self.resolve(), ["17099"])
 
-        pids = self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False
-        )
-        self.assertEqual(pids, ["17099"])
+    def test_one_pid_per_distinct_netns(self):
+        self.mock_kubernetes.get_pod_pids.return_value = ["1", "2", "3"]
+        self.exec_outputs[FILTER] = "net:[9] 1\nnet:[9] 2\nnet:[9] 3\n"
+        self.assertEqual(self.resolve(), ["1"])
 
-    def test_filter_command_uses_readlink_netns_comparison(self):
-        self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False
-        )
-        cmd = self.mock_kubernetes.exec_cmd_in_pod.call_args[0][0][0]
-        self.assertIn("readlink /proc/$p/ns/net", cmd)
-        self.assertIn("readlink /proc/1/ns/net", cmd)
-        self.assertIn("1111", cmd)
+    def test_filter_requires_nonempty_pod_netns(self):
+        # dead PIDs (empty readlink) must not pass the filter
+        self.exec_outputs[FILTER] = ""
+        self.exec_outputs[NETNS] = ""
+        cmd_holder = []
+        with self.assertRaises(Exception):
+            self.resolve(pod_ip="10.0.0.1")
+        cmd = self.mock_kubernetes.exec_cmd_in_pod.call_args_list[0][0][0][0]
+        self.assertIn('[ -n "$n" ]', cmd)
 
-    def test_falls_back_to_raw_pids_when_filter_output_empty(self):
-        # readlink unavailable or no output: keep raw list rather than
-        # failing the scenario at resolution time
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = ""
-        pids = self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False
-        )
-        self.assertEqual(pids, ["1111"])
+    def test_all_host_pids_never_returned_raw(self):
+        # every candidate is in the host netns: no raw-PID fallback
+        self.mock_kubernetes.get_pod_pids.return_value = ["17097"]
+        self.exec_outputs[FILTER] = ""
+        with self.assertRaises(Exception) as ctx:
+            self.resolve()
+        self.assertIn("impossible to resolve", str(ctx.exception))
 
-    def test_returns_none_when_pod_gone(self):
+    def test_pod_gone_returns_none(self):
         self.mock_kubernetes.check_if_pod_exists.return_value = False
-        pids = self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False
-        )
-        self.assertIsNone(pids)
+        self.assertIsNone(self.resolve())
 
-    def test_returns_none_when_no_pids_resolved(self):
+    def test_pod_deleted_between_check_and_pids_returns_none(self):
+        self.mock_kubernetes.check_if_pod_exists.side_effect = [True, False]
+        self.mock_kubernetes.get_pod_pids.side_effect = Exception("target pod gone")
+        self.assertIsNone(self.resolve())
+
+    def test_get_pod_pids_error_with_pod_alive_propagates(self):
+        self.mock_kubernetes.get_pod_pids.side_effect = Exception("exec failed")
+        with self.assertRaises(Exception) as ctx:
+            self.resolve()
+        self.assertIn("exec failed", str(ctx.exception))
+
+    def test_backoff_falls_back_to_netns_path(self):
         self.mock_kubernetes.get_pod_pids.return_value = None
-        pids = self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False
+        self.exec_outputs[NETNS] = "netnspath:/proc/1/root/var/run/netns/abc\n"
+        self.assertEqual(
+            self.resolve(pod_ip="10.1.2.3"),
+            ["netnspath:/proc/1/root/var/run/netns/abc"],
         )
-        self.assertIsNone(pids)
 
-    def test_backoff_container_falls_back_to_netns_path(self):
-        """Container in CrashLoopBackOff back-off: no live PID, but the
-        pod exists — resolution must return the netns file path marker."""
+    def test_netns_path_lookup_handles_ipv6(self):
         self.mock_kubernetes.get_pod_pids.return_value = None
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = (
-            "netnspath:/var/run/netns/abc-123"
-        )
-
-        pids = self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False,
-            pod_ip="10.1.2.3",
-        )
-        self.assertEqual(pids, ["netnspath:/var/run/netns/abc-123"])
+        self.exec_outputs[NETNS] = "netnspath:/n/x\n"
+        self.resolve(pod_ip="fd01::5")
         cmd = self.mock_kubernetes.exec_cmd_in_pod.call_args[0][0][0]
-        self.assertIn("/proc/1/root/var/run/netns/*", cmd)
-        self.assertIn("10.1.2.3", cmd)
+        self.assertIn("ip addr", cmd)
+        self.assertNotIn("-4", cmd)
+        self.assertIn("fd01::5", cmd)
 
-    def test_backoff_without_pod_ip_returns_none(self):
+    def test_existing_pod_without_resolvable_netns_raises(self):
+        # must not be reported as "pod gone"
         self.mock_kubernetes.get_pod_pids.return_value = None
-        pids = self.module._resolve_target_pids(
-            "target-pod", "abc123", "helper-pod", "helper-ctr", False,
-            pod_ip=None,
-        )
-        self.assertIsNone(pids)
-
+        with self.assertRaises(Exception):
+            self.resolve(pod_ip=None)
+        with self.assertRaises(Exception):
+            self.resolve(pod_ip="10.9.9.9")
 
 
 class TestVerifyRulesRemoved(PodFilterTestBase):
-    """Post-cleanup verification (fix 3)."""
-
-    def test_surviving_rules_raise_with_details(self):
-        surviving = "-A OUTPUT -p tcp --dport 443 -j DROP\n"
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = surviving
-        with self.assertRaises(Exception) as ctx:
-            self.module._verify_rules_removed(
-                "target-pod", ["2222"], "helper-pod", "helper-ctr", False
-            )
-        self.assertIn("survived cleanup", str(ctx.exception))
-        self.assertIn("-A OUTPUT -p tcp --dport 443 -j DROP", str(ctx.exception))
-        self.assertIn("nsenter", str(ctx.exception))
-
-    def test_clean_namespace_passes(self):
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = ""
-        # must not raise
+    def verify(self, pids=("2222",), baseline=None):
         self.module._verify_rules_removed(
-            "target-pod", ["2222"], "helper-pod", "helper-ctr", False
+            "target-pod", list(pids), "helper-pod", "helper-ctr", False, baseline
         )
 
+    def test_surviving_rules_raise_with_details(self):
+        self.exec_outputs[SAVE] = CLEAN + "-A OUTPUT -p tcp --dport 443 -j DROP\n"
+        with self.assertRaises(Exception) as ctx:
+            self.verify()
+        self.assertIn("survived cleanup", str(ctx.exception))
+        self.assertIn("-A OUTPUT -p tcp --dport 443 -j DROP", str(ctx.exception))
+
+    def test_clean_namespace_passes(self):
+        self.exec_outputs[SAVE] = CLEAN
+        self.verify()
+
+    def test_preexisting_rules_are_ignored(self):
+        rule = "-A INPUT -s 1.2.3.4 -j DROP"
+        self.exec_outputs[SAVE] = CLEAN + rule + "\n"
+        self.verify(baseline=[rule])
+
+    def test_extra_copy_of_preexisting_rule_is_flagged(self):
+        rule = "-A INPUT -s 1.2.3.4 -j DROP"
+        self.exec_outputs[SAVE] = CLEAN + rule + "\n" + rule + "\n"
+        with self.assertRaises(Exception):
+            self.verify(baseline=[rule])
+
+    def test_failed_inspection_is_not_a_pass(self):
+        self.exec_outputs[SAVE] = f"{_RC}1\nsetting locale failed\n"
+        with self.assertRaises(Exception) as ctx:
+            self.verify()
+        self.assertIn("impossible to inspect", str(ctx.exception))
+
+    def test_empty_output_is_not_a_pass(self):
+        self.exec_outputs[SAVE] = ""
+        with self.assertRaises(Exception):
+            self.verify()
+
     def test_skipped_when_target_gone(self):
-        # no cleanup pids (pod destroyed) — nothing to verify
         self.module._verify_rules_removed(
             "target-pod", None, "helper-pod", "helper-ctr", False
         )
         self.mock_kubernetes.exec_cmd_in_pod.assert_not_called()
 
-    def test_verification_targets_cleanup_netns(self):
-        self.mock_kubernetes.exec_cmd_in_pod.return_value = ""
-        self.module._verify_rules_removed(
-            "target-pod", ["2222"], "helper-pod", "helper-ctr", False
-        )
+    def test_netns_path_handle_uses_net_equals_form(self):
+        self.exec_outputs[SAVE] = CLEAN
+        self.verify(pids=("netnspath:/n/x",))
         cmd = self.mock_kubernetes.exec_cmd_in_pod.call_args[0][0][0]
-        self.assertIn("nsenter --target 2222 --net", cmd)
-        self.assertIn("DROP", cmd)
+        self.assertIn("nsenter --net=/n/x", cmd)
 
 
 @patch(f"{MODULE}.setup_network_chaos_ng_scenario")
@@ -187,76 +217,91 @@ class TestVerifyRulesRemoved(PodFilterTestBase):
 @patch(f"{MODULE}.apply_network_rules")
 @patch(f"{MODULE}.clean_network_rules_namespaced")
 @patch(f"{MODULE}.time.sleep")
-class TestRunCleanupReResolution(PodFilterTestBase):
-    """Cleanup re-resolves PIDs instead of reusing apply-time ones (fix 2)."""
+class TestRun(PodFilterTestBase):
+    def setUp(self):
+        super().setUp()
+        self.exec_outputs[FILTER] = "net:[7] 1111\n"
+        self.exec_outputs[SAVE] = CLEAN
 
-    def test_container_restart_gets_fresh_pids_for_cleanup(
-        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
-    ):
+    def prime(self, mock_generate, mock_setup):
         mock_setup.return_value = (["abc123"], ["eth0"])
         mock_generate.return_value = ([], ["rule-apply"])
 
-        # first resolution (apply): pids [1111]; second (cleanup): [3333]
+    def test_restart_uses_fresh_container_id_and_pids(
+        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
+    ):
+        self.prime(mock_generate, mock_setup)
+        self.mock_kubernetes.get_container_ids.side_effect = [["old"], ["new"]]
         self.mock_kubernetes.get_pod_pids.side_effect = [["1111"], ["3333"]]
-        self.mock_kubernetes.exec_cmd_in_pod.side_effect = ["1111", "3333", ""]
+        self.exec_outputs[FILTER] = lambda cmd: (
+            "net:[7] 3333\n" if "3333" in cmd else "net:[7] 1111\n"
+        )
 
         self.module.run("target-pod")
 
-        # cleanup must be called with the fresh pids, not the stale ones
-        self.assertEqual(mock_clean.call_count, 1)
+        self.assertEqual(
+            [c.kwargs["pod_container_id"] for c in self.mock_kubernetes.get_pod_pids.call_args_list],
+            ["old", "new"],
+        )
         self.assertEqual(mock_clean.call_args[0][5], ["3333"])
-        # apply used the original pids
-        self.assertEqual(mock_generate.call_args[0][2], ["1111"])
-
-    def test_target_pod_gone_skips_cleanup_but_verifies_nothing(
-        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
-    ):
-        mock_setup.return_value = (["abc123"], ["eth0"])
-        mock_generate.return_value = ([], ["rule-apply"])
-
-        # apply resolves pids; at cleanup time the target is gone
-        self.mock_kubernetes.get_pod_pids.return_value = ["1111"]
-        self.mock_kubernetes.exec_cmd_in_pod.side_effect = ["1111"]
-        self.mock_kubernetes.check_if_pod_exists.side_effect = [True, False]
-
-        self.module.run("target-pod")
-
-        # cleanup never runs (netns destroyed with the pod)
-        mock_clean.assert_not_called()
-        # and the run still completes without raising
         self.mock_kubernetes.delete_pod.assert_called_once()
 
-    def test_no_restart_reuses_same_pids(
+    def test_pod_gone_at_cleanup_skips_cleanup(
         self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
     ):
-        mock_setup.return_value = (["abc123"], ["eth0"])
-        mock_generate.return_value = ([], ["rule-apply"])
-
-        self.mock_kubernetes.get_pod_pids.return_value = ["1111"]
-        self.mock_kubernetes.exec_cmd_in_pod.side_effect = ["1111", "1111", ""]
-
+        self.prime(mock_generate, mock_setup)
+        self.mock_kubernetes.check_if_pod_exists.side_effect = [True, False]
         self.module.run("target-pod")
+        mock_clean.assert_not_called()
+        self.mock_kubernetes.delete_pod.assert_called_once()
 
-        self.assertEqual(mock_clean.call_count, 1)
-        self.assertEqual(mock_clean.call_args[0][5], ["1111"])
-
-    def test_surviving_rules_fail_the_run(
+    def test_unresolvable_netns_at_cleanup_fails_and_deletes_helper(
         self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
     ):
-        mock_setup.return_value = (["abc123"], ["eth0"])
-        mock_generate.return_value = ([], ["rule-apply"])
+        self.prime(mock_generate, mock_setup)
+        self.mock_kubernetes.get_pod_pids.side_effect = [["1111"], None]
+        with self.assertRaises(Exception) as ctx:
+            self.module.run("target-pod")
+        self.assertIn("impossible to resolve", str(ctx.exception))
+        mock_clean.assert_not_called()
+        self.mock_kubernetes.delete_pod.assert_called_once()
 
-        self.mock_kubernetes.get_pod_pids.return_value = ["1111"]
-        # resolution filter ok, verification finds a surviving DROP
-        self.mock_kubernetes.exec_cmd_in_pod.side_effect = [
-            "1111",  # apply-time filter
-            "1111",  # cleanup-time filter
-            "-A OUTPUT -p tcp --dport 443 -j DROP\n",  # verification
-        ]
-
+    def test_surviving_rules_fail_run_but_helper_is_deleted(
+        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
+    ):
+        self.prime(mock_generate, mock_setup)
+        outputs = iter([CLEAN, CLEAN + "-A OUTPUT -p tcp --dport 443 -j DROP\n"])
+        self.exec_outputs[SAVE] = lambda cmd: next(outputs)
         with self.assertRaises(Exception) as ctx:
             self.module.run("target-pod")
         self.assertIn("survived cleanup", str(ctx.exception))
+        self.mock_kubernetes.delete_pod.assert_called_once()
+
+    def test_preexisting_drop_rule_does_not_fail_run(
+        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
+    ):
+        self.prime(mock_generate, mock_setup)
+        self.exec_outputs[SAVE] = CLEAN + "-A INPUT -s 9.9.9.9 -j DROP\n"
+        self.module.run("target-pod")
+        self.mock_kubernetes.delete_pod.assert_called_once()
+
+    def test_apply_aborts_when_target_missing(
+        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
+    ):
+        self.prime(mock_generate, mock_setup)
+        self.mock_kubernetes.check_if_pod_exists.return_value = False
+        with self.assertRaises(Exception):
+            self.module.run("target-pod")
+        mock_apply.assert_not_called()
+
+    def test_cleanup_failure_goes_to_error_queue_in_parallel(
+        self, mock_sleep, mock_clean, mock_apply, mock_generate, mock_setup
+    ):
+        self.prime(mock_generate, mock_setup)
+        self.exec_outputs[SAVE] = f"{_RC}1\nboom\n"
+        q = queue.Queue()
+        self.module.run("target-pod", q)
+        self.assertIn("impossible to inspect", q.get_nowait())
 
 
 if __name__ == "__main__":
