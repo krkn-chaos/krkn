@@ -106,7 +106,7 @@ The project has seven active subprojects:
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built chaos scenarios
 - [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation
 - [krkn-operator](https://github.com/krkn-chaos/krkn-operator) — Multi-cluster chaos orchestration for Kubernetes and OpenShift
-- [krkn-operator-acm](https://github.com/krkn-chaos/krkn-operator-acm)
+- [krkn-operator-acm](https://github.com/krkn-chaos/krkn-operator-acm) — OCM/ACM integration operator for krkn-operator
 - [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
 - [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
 
@@ -177,7 +177,7 @@ Subprojects are listed in the project README and this incubation document:
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built, containerized chaos scenarios
 - [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation engine
 - [krkn-operator](https://github.com/krkn-chaos/krkn-operator) — Multi-cluster chaos orchestration for Kubernetes and OpenShift
-- [krkn-operator-acm](https://github.com/krkn-chaos/krkn-operator-acm)
+- [krkn-operator-acm](https://github.com/krkn-chaos/krkn-operator-acm) — OCM/ACM integration operator for krkn-operator
 - [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
 - [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
 
