@@ -12,8 +12,10 @@ Sub-Projects:
 - https://github.com/krkn-chaos/krkn-hub
 - https://github.com/krkn-chaos/krkn-ai
 - https://github.com/krkn-chaos/krkn-operator
+- https://github.com/krkn-chaos/krkn-operator-acm
 - https://github.com/krkn-chaos/krkn-operator-console
 - https://github.com/krkn-chaos/krkn-lib
+
 Related Projects: N/A
 Communication: [#krkn on Kubernetes Slack](https://kubernetes.slack.com/archives/C05SFMHRWK1)
 
@@ -98,11 +100,12 @@ Governance evolution can be reviewed via the [git history of GOVERNANCE.md](http
 
 - [ ] **If the project has subprojects: subproject leadership, contribution, maturity status documented, including add/remove process.**
 
-The project has six active subprojects:
+The project has seven active subprojects:
 - [krknctl](https://github.com/krkn-chaos/krknctl) — CLI client for krkn
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built chaos scenarios
 - [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation
 - [krkn-operator](https://github.com/krkn-chaos/krkn-operator) — Multi-cluster chaos orchestration for Kubernetes and OpenShift
+- [krkn-operator-acm](https://github.com/krkn-chaos/krkn-operator-acm)
 - [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
 - [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
 
@@ -173,6 +176,7 @@ Subprojects are listed in the project README and this incubation document:
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built, containerized chaos scenarios
 - [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation engine
 - [krkn-operator](https://github.com/krkn-chaos/krkn-operator) — Multi-cluster chaos orchestration for Kubernetes and OpenShift
+- [krkn-operator-acm](https://github.com/krkn-chaos/krkn-operator-acm)
 - [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
 - [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
 
