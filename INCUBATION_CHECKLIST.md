@@ -130,7 +130,7 @@ The [governance document](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANC
 
 - [ ] **Demonstrate usage of the maintainer lifecycle with outcomes, either through the addition or replacement of maintainers as project events have required.**
 
-The current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) with 2 Owners, 4 Maintainers, and 1 Member. Specific promotion or transition outcomes remain to be linked.
+The current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) with 2 Owners, 4 Maintainers (including Darshan Jain, [@ddjain](https://github.com/ddjain)), and 1 Member. Specific promotion or transition outcomes remain to be linked.
 
 - [ ] **Maintainer affiliations are current and a policy is in place requiring updates within 30 days of employment changes.** _(If affiliations have lapsed, document how the project identified and corrected them.)_
 
@@ -138,7 +138,7 @@ The maintainer affiliation record and a policy requiring updates within 30 days 
 
 - [ ] **Document complete list of current maintainers, including names, contact information, domain of responsibility, and affiliation.**
 
-[MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) lists 2 Owners, 4 Maintainers, and 1 Member with contact information. Affiliations and domains of responsibility need to be added or linked.
+[MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) lists 2 Owners, 4 Maintainers (including Darshan Jain, [@ddjain](https://github.com/ddjain), nnd.darshan@gmail.com), and 1 Member with contact information. Affiliations and domains of responsibility need to be added or linked.
 
 - [x] **A number of active maintainers which is appropriate to the size and scope of the project.**
 
@@ -146,7 +146,7 @@ The maintainer affiliation record and a policy requiring updates within 30 days 
 
 - [ ] **Code and Doc ownership in Github and elsewhere matches documented governance roles.**
 
-[CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) identifies four default reviewers. Reconciliation with the maintainer roster and documentation ownership is pending.
+[CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) identifies four default reviewers, including Darshan Jain (@ddjain). Full reconciliation with the maintainer roster and documentation ownership is pending.
 
 - [x] **Document adoption and adherence to the CNCF Code of Conduct or the project's CoC which is based off the CNCF CoC and not in conflict with it.**
 
