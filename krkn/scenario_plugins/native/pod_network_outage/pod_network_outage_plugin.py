@@ -1090,6 +1090,7 @@ def pod_outage(
     filter_dict = {}
     job_list = []
     publish = False
+    kubecli = None
 
     try:
         ports_by_direction = {
@@ -1166,7 +1167,8 @@ def pod_outage(
         return "error", PodOutageErrorOutput(format_exc())
     finally:
         logging.info("Deleting jobs(if any)")
-        delete_jobs(kubecli, job_list[:])
+        if kubecli is not None:
+            delete_jobs(kubecli, job_list[:])
 
 
 @dataclass
