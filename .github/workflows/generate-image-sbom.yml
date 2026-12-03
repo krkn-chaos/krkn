@@ -96,11 +96,30 @@ jobs:
               --type cyclonedx \
               --predicate "$predicate" \
               "$image_ref"
+            policy="$RUNNER_TEMP/verify-${platform_id}.rego"
+            cat > "$policy" <<REGO
+          package signature
+
+          allow[msg] {
+            not platform_matches
+            msg := sprintf("attestation is missing image.platform=%s", ["$platform"])
+          }
+
+          platform_matches {
+            some i
+            property := input.metadata.properties[i]
+            property.name == "image.platform"
+            property.value == "$platform"
+          }
+          REGO
             DOCKER_CONFIG="$HOME/.docker" cosign verify-attestation \
               --insecure-ignore-tlog=true \
               --key "$RUNNER_TEMP/cosign.pub" \
               --type cyclonedx \
+              --policy "$policy" \
               "$image_ref" > /dev/null
-            echo "Attested CycloneDX SBOM for ${image_ref} (${platform})" \
+            echo "Attested and verified CycloneDX SBOM for ${image_ref} (${platform})" \
+              >> "$GITHUB_STEP_SUMMARY"
+            echo "Consumer verification must select this platform via CycloneDX metadata property `image.platform=${platform}`." \
               >> "$GITHUB_STEP_SUMMARY"
           done
