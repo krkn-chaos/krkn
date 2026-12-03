@@ -1091,10 +1091,16 @@ def pod_outage(
     job_list = []
     publish = False
 
-    for i in params.direction:
-        filter_dict[i] = eval(f"params.{i}_ports")
-
     try:
+        ports_by_direction = {
+            "ingress": params.ingress_ports,
+            "egress": params.egress_ports,
+        }
+        for direction in params.direction:
+            if direction not in ports_by_direction:
+                raise ValueError(f"Unsupported direction: {direction}")
+            filter_dict[direction] = ports_by_direction[direction]
+
         ip_set = set()
         node_dict = {}
         label_set = set()
