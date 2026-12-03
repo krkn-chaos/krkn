@@ -178,6 +178,9 @@ jobs:
     timeout-minutes: 60
     needs: build
     if: startsWith(github.ref, 'refs/tags')
+    outputs:
+      krkn_digest: ${{ steps.krkn_manifest.outputs.digest }}
+      mirror_digest: ${{ steps.mirror_manifest.outputs.digest }}
     steps:
     # Check out the repo so the vendored cosign signing-config is on the runner.
     # This job otherwise only manipulates already-pushed tags.
@@ -226,6 +229,7 @@ jobs:
     # signature covers both. Key-based, signed with a no-transparency-log
     # signing-config, to match the offline verification policy (no Fulcio/Rekor).
     - name: Push, sign and promote KrknChaos manifests
+      id: krkn_manifest
       env:
         COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
         COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
@@ -255,6 +259,7 @@ jobs:
         # is left behind but is harmless: it points to the same signed digest.
         docker buildx imagetools create --tag ${REPO}:${TAG} "${REF}"
         docker buildx imagetools create --tag ${REPO}:latest "${REF}"
+        echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
     - name: Login to redhat-chaos quay
       uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -268,6 +273,7 @@ jobs:
     # the public ${TAG} and latest tags, so images pulled from
     # quay.io/redhat-chaos/krkn are always verifiable with the same embedded key.
     - name: Push, sign and promote RedHat Chaos manifests
+      id: mirror_manifest
       env:
         COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
         COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
@@ -289,6 +295,7 @@ jobs:
 
         docker buildx imagetools create --tag ${REPO}:${TAG} "${REF}"
         docker buildx imagetools create --tag ${REPO}:latest "${REF}"
+        echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
     # This release-time rebuild signs the krkn-hub scenario images it pushes;
     # the COSIGN_* inputs are consumed by the action (redhat-chaos/actions#34).
@@ -300,6 +307,34 @@ jobs:
         AUTOPUSH: ${{ secrets.AUTOPUSH }}
         COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
         COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+
+  image-sbom-krkn:
+    name: Attach SBOM to krkn-chaos image
+    needs: manifest
+    if: needs.manifest.result == 'success'
+    uses: ./.github/workflows/generate-image-sbom.yml
+    with:
+      image_repository: quay.io/krkn-chaos/krkn
+      image_digest: ${{ needs.manifest.outputs.krkn_digest }}
+    secrets:
+      registry_username: ${{ secrets.QUAY_USERNAME }}
+      registry_password: ${{ secrets.QUAY_PASSWORD }}
+      cosign_private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      cosign_password: ${{ secrets.COSIGN_PASSWORD }}
+
+  image-sbom-mirror:
+    name: Attach SBOM to redhat-chaos image
+    needs: manifest
+    if: needs.manifest.result == 'success'
+    uses: ./.github/workflows/generate-image-sbom.yml
+    with:
+      image_repository: quay.io/redhat-chaos/krkn
+      image_digest: ${{ needs.manifest.outputs.mirror_digest }}
+    secrets:
+      registry_username: ${{ secrets.QUAY_USER_1 }}
+      registry_password: ${{ secrets.QUAY_TOKEN_1 }}
+      cosign_private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      cosign_password: ${{ secrets.COSIGN_PASSWORD }}
 
   security-badge:
     permissions:
