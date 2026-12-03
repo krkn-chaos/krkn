@@ -116,11 +116,11 @@ All seven subprojects follow the project-wide maintainer lifecycle and Maintaine
 
 - [x] **Clear and discoverable project governance documentation.**
 
-The project has four contributor roles: Contributor, Member, Maintainer, and Owner. Maintainers collectively form the Maintainer Council, which sets technical direction, manages releases and project priorities, and resolves disputes. Owners administer the project and set its overall strategy. The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) is available at the repository root and linked from the [maintainer roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md).
+The contributor ladder has five roles: Contributor, Dedicated Contributor, Member, Maintainer, and Owner. The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [maintainer roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) define the roles; [CONTRIBUTING.md](https://github.com/krkn-chaos/krkn/blob/main/CONTRIBUTING.md) describes role expectations and application steps. Maintainers collectively form the Maintainer Council, which sets technical direction, manages releases and project priorities, and resolves disputes. Owners administer the project and set its overall strategy.
 
 - [x] **Governance is up to date with actual project activities, including any meetings, elections, leadership, or approval processes.**
 
-Maintainers meet monthly in a public developer meeting on Zoom; the meeting link, agenda, and notes are posted in the #krkn Slack channel. The roster names two Owners, four Maintainers, and one Member. Maintainer nominations are approved by a simple majority; removal requires a two-thirds vote. Closed meetings are used for security reports and Code of Conduct cases, with the involved maintainer excluded from a case concerning them. The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [current roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) record these practices.
+Maintainers meet monthly in a public developer meeting on Zoom; the meeting link, agenda, and notes are posted in the #krkn Slack channel. The roster names two Owners, four Maintainers, one Member, and one Dedicated Contributor. Maintainer nominations are approved by a simple majority; removal requires a two-thirds vote. Closed meetings are used for security reports and Code of Conduct cases, with the involved maintainer excluded from a case concerning them. The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [current roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) record these practices.
 
 - [x] **Governance clearly documents [vendor-neutrality](https://contribute.cncf.io/maintainers/community/vendor-neutrality/) of project direction.**
 
@@ -136,11 +136,11 @@ The Maintainers appoint the Security Response Team. It may be the Maintainer Cou
 
 - [x] **Document a complete maintainer lifecycle process (including roles, onboarding, offboarding, and emeritus status).**
 
-The contributor path is Contributor → Member → Maintainer → Owner. To qualify as a Maintainer, a contributor must participate for at least three months, review five non-trivial PRs, and contribute three non-trivial merged PRs, as well as demonstrate collaboration and project knowledge. An existing Maintainer nominates a candidate on the maintainer mailing list; a simple majority approves. Maintainers may resign, or be removed for inactivity, failure to meet responsibilities, or Code of Conduct violations by a two-thirds vote. A departing Maintainer may become Emeritus, remain available for consultation, and return to Maintainer status if their availability changes. These steps are in the [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md).
+The contributor path is Contributor → Dedicated Contributor → Member → Maintainer → Owner. To qualify as a Maintainer, a contributor must participate for at least three months, review five non-trivial PRs, and contribute three non-trivial merged PRs, as well as demonstrate collaboration and project knowledge. An existing Maintainer nominates a candidate on the maintainer mailing list; a simple majority approves. Maintainers may resign, or be removed for inactivity, failure to meet responsibilities, or Code of Conduct violations by a two-thirds vote. A departing Maintainer may become Emeritus, remain available for consultation, and return to Maintainer status if their availability changes. These steps are in the [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md).
 
-- [ ] **Demonstrate usage of the maintainer lifecycle with outcomes, either through the addition or replacement of maintainers as project events have required.**
+- [x] **Demonstrate usage of the maintainer lifecycle with outcomes, either through the addition or replacement of maintainers as project events have required.**
 
-The current roster comprises two Owners, four Maintainers, and one Member. It confirms the present team, but does not record a dated promotion, replacement, or other maintainer-lifecycle outcome; that evidence remains to be added.
+The project has demonstrated its contributor lifecycle through the Dedicated Contributor application of Ayush Kumar ([@StrikerEureka34](https://github.com/StrikerEureka34)). The public [application issue #1732](https://github.com/krkn-chaos/krkn/issues/1732) records the eligibility evidence and Maintainer approval; [PR #1733](https://github.com/krkn-chaos/krkn/pull/1733) added the approved role to the roster and was merged on 2 December 2026.
 
 - [ ] **Maintainer affiliations are current and a policy is in place requiring updates within 30 days of employment changes.** _(If affiliations have lapsed, document how the project identified and corrected them.)_
 
@@ -148,7 +148,7 @@ The roster lists names, GitHub IDs, email addresses, and roles, but does not pro
 
 - [ ] **Document complete list of current maintainers, including names, contact information, domain of responsibility, and affiliation.**
 
-The current roster lists the following seven people and contact addresses:
+The current roster lists the following eight people and contact addresses:
 
 | Role | Name | Email |
 |---|---|---|
@@ -159,16 +159,17 @@ The current roster lists the following seven people and contact addresses:
 | Maintainer | Yogananth Subramanian | ysubrama@redhat.com |
 | Maintainer | Darshan Jain | nnd.darshan@gmail.com |
 | Member | Sahil Shah | sahshah@redhat.com |
+| Dedicated Contributor | Ayush Kumar ([@StrikerEureka34](https://github.com/StrikerEureka34)) | nayush2001@gmail.com |
 
 The roster does not identify each person's domain of responsibility or explicitly record affiliations, so this criterion remains open. See [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md).
 
 - [x] **A number of active maintainers which is appropriate to the size and scope of the project.**
 
-The project has seven people in its current contributor roster: two Owners, four Maintainers, and one Member. This provides a Maintainer Council of four alongside two project Owners and a Member; contributor activity is visible in the [GitHub activity graph](https://github.com/krkn-chaos/krkn/graphs/contributors).
+The project has eight people in its current contributor roster: two Owners, four Maintainers, one Member, and one Dedicated Contributor. This provides a Maintainer Council of four alongside two project Owners, one Member, and one Dedicated Contributor; contributor activity is visible in the [GitHub activity graph](https://github.com/krkn-chaos/krkn/graphs/contributors).
 
 - [ ] **Code and Doc ownership in Github and elsewhere matches documented governance roles.**
 
-The repository-wide `*` rule in [CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) requests review from Paige Patton, Tullio Sebastiani, Ravi Elluri, and Darshan Jain. It does not map ownership by code or documentation area, and the four listed reviewers are not the full seven-person roster. The project still needs to document how this reviewer set corresponds to governance roles and who owns documentation areas.
+The repository-wide `*` rule in [CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) requests review from Paige Patton, Tullio Sebastiani, Ravi Elluri, and Darshan Jain. It does not map ownership by code or documentation area, and the four listed reviewers are not the full eight-person roster. The project still needs to document how this reviewer set corresponds to governance roles and who owns documentation areas.
 
 - [x] **Document adoption and adherence to the CNCF Code of Conduct or the project's CoC which is based off the CNCF CoC and not in conflict with it.**
 
