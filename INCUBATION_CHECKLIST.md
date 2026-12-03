@@ -3,29 +3,29 @@
 
 # Krkn Incubation Application
 v1.6
-This template provides the project with a framework to inform the TOC of their conformance to the Incubation Level Criteria. 
+This application follows the [current CNCF incubation template](https://github.com/cncf/toc/blob/main/.github/ISSUE_TEMPLATE/template-incubation-application.md).
 
 Project Repo(s): https://github.com/krkn-chaos/krkn
-Project Site:  https://www.krkn-chaos.dev 
-Sub-Projects: 
- - https://github.com/krkn-chaos/krknctl
- - https://github.com/krkn-chaos/krkn-hub
-Communication: [Slack](https://kubernetes.slack.com/archives/C05SFMHRWK1)
+Project Site: https://www.krkn-chaos.dev
+Sub-Projects:
+- https://github.com/krkn-chaos/krknctl
+- https://github.com/krkn-chaos/krkn-hub
+Related Projects: To be confirmed for core maintainers.
+Communication: [#krkn on Kubernetes Slack](https://kubernetes.slack.com/archives/C05SFMHRWK1)
 
+Project points of contact:
+- [Naga Ravi Elluri](mailto:nelluri@redhat.com)
+- [Paige Patton](mailto:ppatton@redhat.com)
+- [Tullio Sebastiani](mailto:tsebasti@redhat.com)
 
-Project points of contacts: 
- - [Naga Ravi Elluri](mailto:nelluri@redhat.com)
- - [Paige Patton](mailto:ppatton@redhat.com)
- - [Tullio Sebastiani](mailto:tsebasti@redhat.com)
-
-- [ ] (Post Incubation only) [Book a meeting with CNCF staff](http://project-meetings.cncf.io) to understand project benefits and event resources. 
+- [ ] (Post Incubation only) [Book a meeting with CNCF staff](http://project-meetings.cncf.io) to understand project benefits and event resources.
 
 ## Incubation Criteria Summary for Krkn
 
 ### Application Level Assertion
 
 - [x] This project is currently Sandbox, accepted on 2023/12/19, and applying to Incubation.
-- [x] This project is applying to join the CNCF at the Incubation level.
+- [ ] This project is applying to join the CNCF at the Incubation level. (Krkn is already a CNCF Sandbox project; this assertion applies to a direct Incubation application.)
 
 ### Adoption Assertion
 
@@ -37,26 +37,32 @@ _The project has been adopted by the following organizations in a testing and in
 | Red Hat Openshift | 2020 | https://www.redhat.com/ | Kraken is a highly reliable chaos testing tool used to ensure the quality and resiliency of Red Hat Openshift. The engineering team runs all the test scenarios under Kraken on different cloud platforms on both self-managed and cloud services environments prior to the release of a new version of the product. The team also contributes to the Kraken project consistently which helps the test scenarios to keep up with the new features introduced to the product. Inclusion of this test coverage has contributed to gaining the trust of new and existing customers of the product.   |
 | IBM | 2023 | https://www.ibm.com/ | While working on AI for Chaos Testing at IBM Research, we closely collaborated with the Kraken (Krkn) team to advance intelligent chaos engineering. Our contributions included developing AI-enabled chaos injection strategies and integrating reinforcement learning (RL)-based fault search techniques into the Krkn tool, enabling it to identify and explore system vulnerabilities more efficiently. Kraken stands out as one of the most user-friendly and effective tools for chaos engineering, and the Kraken team's deep technical involvement played a crucial role in the success of this collaboration—helping bridge cutting-edge AI research with practical, real-world system reliability testing.   |
 
+**Adopter Interviews:** The current [CNCF questionnaire](https://docs.google.com/forms/d/1n1oLC6IKj5-7S_xeEjIdEjbtS9SWniuAo7IIOyLFuK8/edit) requests 5–7 adopter contacts before due-diligence assignment. The previous application lists three organizations; contact submissions remain to be confirmed. See the [definition of an adopter](https://github.com/cncf/toc/blob/main/FAQ.md#what-is-the-definition-of-an-adopter).
+
 ## Application Process Principles
 
 ### Suggested
 
-N/A
+- [x] **Engage with domain-specific TAG(s) to present the technical architecture of the project.**
+
+Krkn engaged with TAG Operational Resilience on 1 July 2026; see the [meeting notes](https://notes.cncf.io/archive/PCPgM-CMR0aBLhSQlQjD0w#TAG-Operational-Resilience-July-1st-2026-AMER).
 
 ### Required
 
-- [x] **Engage with the domain specific TAG(s) to increase awareness through a presentation or completing a General Technical Review.**
-  - This was completed and occurred on 11-MAR-2025, and can be discovered [here](https://zoom-lfx.platform.linuxfoundation.org/meeting/95319413756?password=a945340e-f322-437f-9653-cbf3f05ada69).
+- [ ] **Complete a [General Technical Review (GTR)](https://github.com/cncf/toc/blob/main/operations/project-reviews/general-technical-questions.md).**
 
-- [x] **TAG provides insight/recommendation of the project in the context of the landscape**
+A completed GTR and its review link have not yet been recorded in the previous application.
 
-Pending TAG engagement and review.
+- [ ] **Complete a [Governance Review](https://github.com/cncf/toc/blob/main/operations/project-reviews/governance-review-template.md).**
+
+A completed Governance Review and its review link have not yet been recorded in the previous application.
 
 - [x] **All project metadata and resources are [vendor-neutral](https://contribute.cncf.io/maintainers/community/vendor-neutrality/).**
 
 The Krkn project is governed under vendor-neutral principles as documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md). The project is hosted under the `krkn-chaos` GitHub organization (not owned by any single vendor), uses community mailing lists ([krkn.maintainers@gmail.com](mailto:krkn.maintainers@gmail.com) and [cncf-krkn-maintainers@lists.cncf.io](mailto:cncf-krkn-maintainers@lists.cncf.io)), and project direction is determined by the Maintainer Council via consensus rather than by any single company.
 
 - [x] **Review and acknowledgement of expectations for [Sandbox](https://sandbox.cncf.io) projects and requirements for moving forward through the CNCF Maturity levels.**		
+
 - Met during Project's application on 19-Dec-2023.
 
 - [ ] **Due Diligence Review.**
@@ -74,17 +80,29 @@ The project maintains comprehensive documentation at [krkn-chaos.dev/docs](https
 
 ## Governance and Maintainers
 
-Note: this section may be augmented by the completion of a Governance Review from TAG Contributor Strategy.
+Note: this section may be augmented by the completion of a Governance Review if completed as a suggested item prior to application.
 
 ### Suggested
 
-- [x] **Clear and discoverable project governance documentation.**
+- [ ] **Complete a Governance Review**
 
-Project governance is documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md), which defines the Maintainer Council, a 4-level contributor ladder (Contributor → Member → Maintainer → Owner), decision-making processes, and meeting cadence. The governance document is linked from the project README and discoverable from the repository root.
+See the required Governance Review item above; no completed review link has been recorded.
 
 - [ ] **Governance has continuously been iterated upon by the project as a result of their experience applying it, with the governance history demonstrating evolution of maturity alongside the project's maturity evolution.**
 
 Governance evolution can be reviewed via the [git history of GOVERNANCE.md](https://github.com/krkn-chaos/krkn/commits/main/GOVERNANCE.md). The project has grown from initial Sandbox acceptance through expanding its contributor ladder and formalizing security and release processes.
+
+- [ ] **If the project has subprojects: subproject leadership, contribution, maturity status documented, including add/remove process.**
+
+The project has two active subprojects:
+- [krknctl](https://github.com/krkn-chaos/krknctl) — CLI client for krkn
+- [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built chaos scenarios
+
+### Required
+
+- [x] **Clear and discoverable project governance documentation.**
+
+Project governance is documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md), which defines the Maintainer Council, five contributor roles, decision-making, and meeting cadence. The governance document is available at the repository root.
 
 - [x] **Governance is up to date with actual project activities, including any meetings, elections, leadership, or approval processes.**
 
@@ -106,48 +124,29 @@ Decision-making is fully documented in [GOVERNANCE.md](https://github.com/krkn-c
 
 [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) documents onboarding requirements for each contributor level (activity thresholds, PR review counts, collaboration standards). The Security Response Team is appointed from and composed of the project Maintainers as described in [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md).
 
-- [x] **Document a complete maintainer lifecycle process (including roles, onboarding, offboarding, and emeritus status).**
+- [ ] **Document a complete maintainer lifecycle process (including roles, onboarding, offboarding, and emeritus status).**
 
-The complete maintainer lifecycle is documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md), covering:
-- Onboarding requirements per level (e.g., Maintainer: 3+ months participation, 5+ PR reviews, 3+ merged PRs)
-- Promotion process (nomination + Maintainer Council vote)
-- Offboarding (voluntary step-down or removal by 2/3 vote for inactivity or CoC violations)
-- Emeritus status for inactive maintainers
+The [governance document](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) describes maintainer nomination, approval, resignation, and removal. Emeritus status still needs to be documented.
 
 - [ ] **Demonstrate usage of the maintainer lifecycle with outcomes, either through the addition or replacement of maintainers as project events have required.**
 
-The current maintainer team is documented in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) with 2 Owners, 3 Maintainers, and 1 Member. <!-- Add specific examples of maintainer promotions or transitions here -->
+The current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) with 2 Owners, 4 Maintainers, and 1 Member. Specific promotion or transition outcomes remain to be linked.
 
-- [ ] **If the project has subprojects: subproject leadership, contribution, maturity status documented, including add/remove process.**
+- [ ] **Maintainer affiliations are current and a policy is in place requiring updates within 30 days of employment changes.** _(If affiliations have lapsed, document how the project identified and corrected them.)_
 
-The project has two active subprojects:
-- [krknctl](https://github.com/krkn-chaos/krknctl) — CLI client for krkn
-- [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built chaos scenarios
+The maintainer affiliation record and a policy requiring updates within 30 days of employment changes need to be documented.
 
-<!-- Add subproject governance and leadership documentation links -->
+- [ ] **Document complete list of current maintainers, including names, contact information, domain of responsibility, and affiliation.**
 
-### Required
-
-- [x] **Document complete list of current maintainers, including names, contact information, domain of responsibility, and affiliation.**
-
-Documented in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md). Current maintainers:
-
-| Role | Name | GitHub | Email |
-|------|------|--------|-------|
-| Owner | Naga Ravi Chaitanya Elluri | [@chaitanyaenr](https://github.com/chaitanyaenr) | nelluri@redhat.com |
-| Owner | Pradeep Surisetty | [@psuriset](https://github.com/psuriset) | psuriset@redhat.com |
-| Maintainer | Paige Patton | [@paigerube14](https://github.com/paigerube14) | prubenda@redhat.com |
-| Maintainer | Tullio Sebastiani | [@tsebastiani](https://github.com/tsebastiani) | tsebasti@redhat.com |
-| Maintainer | Yogananth Subramanian | [@yogananth-subramanian](https://github.com/yogananth-subramanian) | ysubrama@redhat.com |
-| Member | Sahil Shah | [@shahsahil264](https://github.com/shahsahil264) | sahshah@redhat.com |
+[MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) lists 2 Owners, 4 Maintainers, and 1 Member with contact information. Affiliations and domains of responsibility need to be added or linked.
 
 - [x] **A number of active maintainers which is appropriate to the size and scope of the project.**
 
-The project has 6 active contributors across 4 levels (2 Owners, 3 Maintainers, 1 Member). The team has maintained consistent contribution activity across the core repo and subprojects. See [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) and [contributor activity](https://github.com/krkn-chaos/krkn/graphs/contributors).
+[MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) lists 7 people: 2 Owners, 4 Maintainers, and 1 Member. See also the [contributor activity graph](https://github.com/krkn-chaos/krkn/graphs/contributors).
 
-- [x] **Code and Doc ownership in Github and elsewhere matches documented governance roles.**
+- [ ] **Code and Doc ownership in Github and elsewhere matches documented governance roles.**
 
-[.github/CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) is configured and matches the maintainers listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md). The CNCF maintainer list is kept in sync via [cncf/foundation](https://github.com/cncf/foundation/blob/main/project-maintainers.csv).
+[CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) identifies four default reviewers. Reconciliation with the maintainer roster and documentation ownership is pending.
 
 - [x] **Document adoption and adherence to the CNCF Code of Conduct or the project's CoC which is based off the CNCF CoC and not in conflict with it.**
 
@@ -165,19 +164,13 @@ Subprojects are listed in the project README and this incubation document:
 
 ## Contributors and Community
 
-Note: this section may be augmented by the completion of a Governance Review from TAG Contributor Strategy.
+Note: this section may be augmented by the completion of a Governance Review.
 
-### Suggested
+### Required
 
 - [x] **Contributor ladder with multiple roles for contributors.**
 
-The project has a 4-level contributor ladder documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md):
-1. **Contributor** — Anyone who opens an issue or PR
-2. **Member** — Active contributors with review responsibilities (3+ months, 5+ PRs reviewed)
-3. **Maintainer** — Merge rights and release responsibility (3+ PRs merged, quality track record)
-4. **Owner** — Top-level leadership and final governance authority
-
-### Required
+The contributor ladder in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) has five roles: Contributor, Dedicated Contributor, Member, Maintainer, and Owner.
 
 - [x] **Clearly defined and discoverable process to submit issues or changes.**
 
@@ -198,9 +191,9 @@ Private channels (restricted by purpose):
 - [krkn.maintainers@gmail.com](mailto:krkn.maintainers@gmail.com) — maintainer coordination
 - [cncf-krkn-maintainers@lists.cncf.io](mailto:cncf-krkn-maintainers@lists.cncf.io) — responsible disclosure of security vulnerabilities
 
-- [x] **Up-to-date public meeting schedulers and/or integration with CNCF calendar.**
+- [ ] **Up-to-date public meeting schedulers and/or integration with CNCF calendar.**
 
-Monthly community meetings are held via Zoom with schedule and connection details posted in the [#krkn Slack channel](https://kubernetes.slack.com/archives/C05SFMHRWK1). Meeting cadence is documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md).
+Monthly community meetings are described in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md), with details posted to [#krkn on Kubernetes Slack](https://kubernetes.slack.com/archives/C05SFMHRWK1). A persistent public scheduler or CNCF calendar entry remains to be linked.
 
 - [x] **Documentation of how to contribute, with increasing detail as the project matures.**
 
@@ -212,9 +205,7 @@ Contribution documentation is available at multiple levels of depth:
 
 - [x] **Demonstrate contributor activity and recruitment.**
 
-Contributor activity is visible via [GitHub Insights](https://github.com/krkn-chaos/krkn/graphs/contributors). The project has 6 active maintainers/members plus external contributors from organizations including MarketAxess and IBM. Community recruitment occurs via the [#krkn Slack channel](https://kubernetes.slack.com/archives/C05SFMHRWK1) and CNCF events.
-
-The project actively participates in the [LFX Mentorship Program](https://lfx.linuxfoundation.org/tools/mentorship/), hosting mentees in 2025 (Terms 2 and 3) and 2026 (Terms 1 and 2) to grow new contributors. Krkn has also hosted project kiosks at KubeCon + CloudNativeCon NA 2024, EU 2025, and NA 2026, providing direct engagement with the cloud native community and onboarding new users and contributors.
+Contributor activity is visible via [GitHub Insights](https://github.com/krkn-chaos/krkn/graphs/contributors), and the current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md). Krkn participates in the [LFX Mentorship Program](https://lfx.linuxfoundation.org/tools/mentorship/) and has presented at KubeCon + CloudNativeCon project kiosks.
 
 ## Engineering Principles
 
@@ -230,11 +221,11 @@ The project follows an event-driven release process documented in [RELEASE.md](h
 
 ### Required 
 
-- [x] **Document project goals and objectives that illustrate the project's differentiation in the Cloud Native landscape as well as outlines how this project fulfills an outstanding need and/or solves a problem differently.**
+- [x] **Document project goals and objectives that illustrate the project’s differentiation in the Cloud Native landscape as well as outlines how this project fulfills an outstanding need and/or solves a problem differently. _This can also be satisfied by completing a General Technical Review._**
 
 Project goals and differentiation are documented in the [README](https://github.com/krkn-chaos/krkn/blob/main/README.md) and [project website](https://krkn-chaos.dev/docs/). Krkn differentiates itself by providing a pluggable, scenario-driven chaos engineering framework purpose-built for Kubernetes/OpenShift with multi-cloud support (AWS, Azure, GCP, IBM Cloud, VMware, Alibaba Cloud, OpenStack) and an AI-assisted chaos recommendation engine.
 
-- [x] **Document what the project does, and why it does it - including viable cloud native use cases.**
+- [x] **Document what the project does, and why it does it - including viable cloud native use cases. This can also be satisfied by completing a General Technical Review.**
 
 Krkn is a chaos and resiliency testing tool for Kubernetes environments, documented in the [README](https://github.com/krkn-chaos/krkn/blob/main/README.md) and [project website](https://krkn-chaos.dev/docs/). Cloud native use cases include:
 - Pod disruption and node failure simulation
@@ -247,9 +238,9 @@ Krkn is a chaos and resiliency testing tool for Kubernetes environments, documen
 
 [ROADMAP.md](https://github.com/krkn-chaos/krkn/blob/main/ROADMAP.md) documents completed features and ongoing/planned work including metrics visualization, rollback capability, resiliency scoring, security chaos scenarios, and expanded cloud-native integrations.
 
-- [x] **Document overview of project architecture and software design that demonstrates viable cloud native use cases, as part of the project's documentation.**
+- [x] **Document overview of project architecture and software design that demonstrates viable cloud native use cases, as part of the project's documentation. _This can also be satisfied by completing a General Technical Review and capturing the output in the project's documentation._**
 
-Architecture documentation is available on the [project website](https://krkn-chaos.dev/docs/). Krkn uses a plugin-based architecture with the core library [krkn-lib](https://github.com/krkn-chaos/krkn-lib) providing Kubernetes/OpenShift client abstractions, supporting pluggable scenario implementations across multiple cloud providers. <!-- Add a direct link to the architecture doc page once published -->
+The [project overview](https://krkn-chaos.dev/docs/overview/) describes the architecture, and the [Krkn documentation](https://krkn-chaos.dev/docs/krkn/#use-case-and-target-personas) describes use cases and target users. The implementation uses scenario plugins and [krkn-lib](https://github.com/krkn-chaos/krkn-lib) for cluster client abstractions.
 
 - [x] **Document the project's release process.**
 
@@ -257,13 +248,15 @@ The release process is documented in [RELEASE.md](https://github.com/krkn-chaos/
 
 ## Security
 
+Note: this section may be augmented by a joint-assessment performed by TAG Security and Compliance if completed as a suggested item prior to application.
+
 ### Suggested
 
-N/A
+- [ ] **Complete a joint security assessment with TAG Security and Compliance**
+
+A joint assessment has not yet been completed. The [project self-assessment](SECURITY_SELF_ASSESSMENT.md) is available as input.
 
 ### Required
-
-Note: this section may be augmented by a joint-assessment performed by TAG Security.
 
 - [x] **Clearly defined and discoverable process to report security issues.**
 
@@ -273,21 +266,21 @@ Security vulnerabilities are reported via:
 
 Full details in [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md).
 
-- [x] **Enforcing Access Control Rules to secure the code base against attacks (Example: two factor authentication enforcement, and/or use of ACL tools.)**
+- [ ] **Enforcing Access Control Rules to secure the code base against attacks (Example: two factor authentication enforcement, and/or use of ACL tools.)**
 
-The project enforces access controls via [GitHub CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS), branch protection rules requiring PR reviews before merging, and [Snyk](https://snyk.io/) integration for continuous dependency vulnerability scanning on all PRs. Details in [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md).
+[CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) names default reviewers and the repository uses pull-request checks. GitHub branch-protection and organization access settings should be verified and linked before this criterion is marked complete.
 
-- [x] **Document assignment of security response roles and how reports are handled.**
+- [x] **Document assignment of security response roles and how reports are handled.** _(This is distinct from the security reporting process above — document who is responsible for triaging and responding to reports, not just where to send them. For reference, see the [Kubernetes Security Response Committee](https://github.com/kubernetes/committee-security-response) as a model for named membership, documented responsibilities, and a clear escalation path.)_
 
-The Security Response Team is composed of project Maintainers. The response process (report → acknowledgment → fix → release → coordinated disclosure) is documented in [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md). Security fixes are included in new releases with details in the release notes.
+The maintainers are the security response team. [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md) describes private reporting, review by at least two maintainers, critical-issue escalation, severity-based response targets, and release communication.
 
-- [x] **Document [Security Self-Assessment](https://tag-security.cncf.io/community/assessments/guide/self-assessment/).**
+- [x] **Document [Security Self-Assessment](https://security-assessments.openssf.org/self-assessment/getting-started-self-assessment/).**
 
 The project's [Security Self-Assessment](SECURITY_SELF_ASSESSMENT.md) follows the CNCF TAG Security outline and records the assessed scope, trust boundaries, development practices, and known risks. It is a project self-assessment; any TAG Security joint assessment is a separate process.
 
-- [x] **Achieve the Open Source Security Foundation (OpenSSF) Best Practices passing badge.**
+- [ ] **Achieve the [Open Source Security Foundation (OpenSSF) Best Practices passing badge](https://www.bestpractices.dev/).** _(Link to your bestpractices.dev project page below.)_
 
-The project has achieved the OpenSSF Best Practices passing badge: [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/10548/badge)](https://www.bestpractices.dev/projects/10548)
+The [Krkn Best Practices project](https://www.bestpractices.dev/en/projects/10548/passing) reports 91% progress toward the Passing badge as of 3 December 2026; the badge has not yet been achieved.
 
 ## Ecosystem
 
@@ -314,7 +307,7 @@ The project provided the TOC with a list of adopters for verification of use of 
 
 Refer to the Adoption portion of this document.
 
-- [x] **Clearly documented integrations and/or compatibility with other CNCF projects as well as non-CNCF projects.**
+- [ ] **Clearly documented integrations and/or compatibility with other CNCF projects as well as non-CNCF projects.**
 
 CNCF project integrations:
 - **[Kubernetes](https://kubernetes.io/)** (CNCF graduated) — Krkn is built natively on the Kubernetes API; all chaos scenarios interact directly with the Kubernetes control plane
@@ -329,6 +322,6 @@ Non-CNCF integrations:
 - **[Scarf](https://scarf.sh/)** — package distribution gateway (`krkn-chaos.gateway.scarf.sh`) used for release artifact distribution and download analytics
 - **[krknctl](https://github.com/krkn-chaos/krknctl)** — CLI client providing a UX layer over the krkn API
 
-## Additional Information
+Direct links to Krkn documentation for each integration remain to be added, as requested in the PR review.
 
-<!-- Provide any additional information you feel is relevant for the TOC in conducting due diligence on this project. -->
+## Additional Information
