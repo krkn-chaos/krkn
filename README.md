@@ -35,6 +35,10 @@ We are always looking for more enhancements, fixes to make it better, any contri
 
 [More information on how to Contribute](https://krkn-chaos.dev/docs/contribution-guidelines/)
 
+### Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability privately and the [Security Self-Assessment](SECURITY_SELF_ASSESSMENT.md) for Krkn's trust boundaries, security practices, and known risks.
+
 
 ### Community
 Key Members(slack_usernames/full name): paigerube14/Paige Rubendall, mffiedler/Mike Fiedler, tsebasti/Tullio Sebastiani, yogi/Yogananth Subramanian, sahil/Sahil Shah, pradeep/Pradeep Surisetty and ravielluri/Naga Ravi Chaitanya Elluri.

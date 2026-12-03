@@ -283,7 +283,7 @@ The Security Response Team is composed of project Maintainers. The response proc
 
 - [x] **Document [Security Self-Assessment](https://tag-security.cncf.io/community/assessments/guide/self-assessment/).**
 
-<!-- Add link to the completed Security Self-Assessment document once published to the TAG Security repository -->
+The project's [Security Self-Assessment](SECURITY_SELF_ASSESSMENT.md) follows the CNCF TAG Security outline and records the assessed scope, trust boundaries, development practices, and known risks. It is a project self-assessment; any TAG Security joint assessment is a separate process.
 
 - [x] **Achieve the Open Source Security Foundation (OpenSSF) Best Practices passing badge.**
 
