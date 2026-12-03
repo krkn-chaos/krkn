@@ -10,7 +10,11 @@ Project Site: https://www.krkn-chaos.dev
 Sub-Projects:
 - https://github.com/krkn-chaos/krknctl
 - https://github.com/krkn-chaos/krkn-hub
-Related Projects: To be confirmed for core maintainers.
+- https://github.com/krkn-chaos/krkn-ai
+- https://github.com/krkn-chaos/krkn-operator
+- https://github.com/krkn-chaos/krkn-operator-console
+- https://github.com/krkn-chaos/krkn-lib
+Related Projects: N/A
 Communication: [#krkn on Kubernetes Slack](https://kubernetes.slack.com/archives/C05SFMHRWK1)
 
 Project points of contact:
@@ -37,7 +41,7 @@ _The project has been adopted by the following organizations in a testing and in
 | Red Hat Openshift | 2020 | https://www.redhat.com/ | Kraken is a highly reliable chaos testing tool used to ensure the quality and resiliency of Red Hat Openshift. The engineering team runs all the test scenarios under Kraken on different cloud platforms on both self-managed and cloud services environments prior to the release of a new version of the product. The team also contributes to the Kraken project consistently which helps the test scenarios to keep up with the new features introduced to the product. Inclusion of this test coverage has contributed to gaining the trust of new and existing customers of the product.   |
 | IBM | 2023 | https://www.ibm.com/ | While working on AI for Chaos Testing at IBM Research, we closely collaborated with the Kraken (Krkn) team to advance intelligent chaos engineering. Our contributions included developing AI-enabled chaos injection strategies and integrating reinforcement learning (RL)-based fault search techniques into the Krkn tool, enabling it to identify and explore system vulnerabilities more efficiently. Kraken stands out as one of the most user-friendly and effective tools for chaos engineering, and the Kraken team's deep technical involvement played a crucial role in the success of this collaboration—helping bridge cutting-edge AI research with practical, real-world system reliability testing.   |
 
-**Adopter Interviews:** The current [CNCF questionnaire](https://docs.google.com/forms/d/1n1oLC6IKj5-7S_xeEjIdEjbtS9SWniuAo7IIOyLFuK8/edit) requests 5–7 adopter contacts before due-diligence assignment. The previous application lists three organizations; contact submissions remain to be confirmed. See the [definition of an adopter](https://github.com/cncf/toc/blob/main/FAQ.md#what-is-the-definition-of-an-adopter).
+**Adopter Interviews:** The current [CNCF questionnaire](https://docs.google.com/forms/d/1n1oLC6IKj5-7S_xeEjIdEjbtS9SWniuAo7IIOyLFuK8/edit) requests submissions from 5–7 adopter contacts before due-diligence assignment. The previous application lists three organizations; questionnaire submissions are not yet recorded here. See the [definition of an adopter](https://github.com/cncf/toc/blob/main/FAQ.md#what-is-the-definition-of-an-adopter).
 
 ## Application Process Principles
 
@@ -45,7 +49,7 @@ _The project has been adopted by the following organizations in a testing and in
 
 - [x] **Engage with domain-specific TAG(s) to present the technical architecture of the project.**
 
-Krkn engaged with TAG Operational Resilience on 1 July 2026; see the [meeting notes](https://notes.cncf.io/archive/PCPgM-CMR0aBLhSQlQjD0w#TAG-Operational-Resilience-July-1st-2026-AMER).
+Krkn engaged with TAG Operational Resilience on 1 July 2026; see the [meeting notes](https://notes.cncf.io/archive/PCPgM-CMR0aBLhSQlQjD0w#TAG-Operational-Resilience-July-1st-2026-AMER). No recording is available for that session. Krkn also presented to the TAG on 11 March 2025 ([meeting link](https://zoom-lfx.platform.linuxfoundation.org/meeting/95319413756?password=a945340e-f322-437f-9653-cbf3f05ada69)).
 
 ### Required
 
@@ -94,9 +98,15 @@ Governance evolution can be reviewed via the [git history of GOVERNANCE.md](http
 
 - [ ] **If the project has subprojects: subproject leadership, contribution, maturity status documented, including add/remove process.**
 
-The project has two active subprojects:
+The project has six active subprojects:
 - [krknctl](https://github.com/krkn-chaos/krknctl) — CLI client for krkn
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built chaos scenarios
+- [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation
+- [krkn-operator](https://github.com/krkn-chaos/krkn-operator) — Multi-cluster chaos orchestration for Kubernetes and OpenShift
+- [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
+- [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
+
+All repositories under the `krkn-chaos` GitHub organization, including these subprojects, operate under the main Krkn project's governance and Maintainer Council. The organization-wide [governance](https://github.com/krkn-chaos/community/blob/main/GOVERNANCE.md) and [maintainer list](https://github.com/krkn-chaos/community/blob/main/MAINTAINERS.md) are centralized in `krkn-chaos/community`. Subproject leadership, maturity status, and contribution details can be made more explicit as part of the open governance item above.
 
 ### Required
 
@@ -161,6 +171,12 @@ The [CNCF Code of Conduct](https://github.com/krkn-chaos/krkn/blob/main/CODE_OF_
 Subprojects are listed in the project README and this incubation document:
 - [krknctl](https://github.com/krkn-chaos/krknctl) — CLI client for interacting with krkn
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built, containerized chaos scenarios
+- [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation engine
+- [krkn-operator](https://github.com/krkn-chaos/krkn-operator) — Multi-cluster chaos orchestration for Kubernetes and OpenShift
+- [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
+- [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
+
+All subprojects operate under the main Krkn project's governance; the organization-wide maintainer list is centralized in [krkn-chaos/community](https://github.com/krkn-chaos/community).
 
 ## Contributors and Community
 
@@ -205,7 +221,7 @@ Contribution documentation is available at multiple levels of depth:
 
 - [x] **Demonstrate contributor activity and recruitment.**
 
-Contributor activity is visible via [GitHub Insights](https://github.com/krkn-chaos/krkn/graphs/contributors), and the current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md). Krkn participates in the [LFX Mentorship Program](https://lfx.linuxfoundation.org/tools/mentorship/) and has presented at KubeCon + CloudNativeCon project kiosks.
+Contributor activity is visible via [GitHub Insights](https://github.com/krkn-chaos/krkn/graphs/contributors), and the current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md). Krkn participates in the [LFX Mentorship Program](https://lfx.linuxfoundation.org/tools/mentorship/), hosting mentees in 2025 (Terms 2 and 3) and 2026 (Terms 1 and 2). The project has also hosted kiosks at KubeCon + CloudNativeCon North America 2024, Europe 2025, and North America 2026.
 
 ## Engineering Principles
 
@@ -240,7 +256,7 @@ Krkn is a chaos and resiliency testing tool for Kubernetes environments, documen
 
 - [x] **Document overview of project architecture and software design that demonstrates viable cloud native use cases, as part of the project's documentation. _This can also be satisfied by completing a General Technical Review and capturing the output in the project's documentation._**
 
-The [project overview](https://krkn-chaos.dev/docs/overview/) describes the architecture, and the [Krkn documentation](https://krkn-chaos.dev/docs/krkn/#use-case-and-target-personas) describes use cases and target users. The implementation uses scenario plugins and [krkn-lib](https://github.com/krkn-chaos/krkn-lib) for cluster client abstractions.
+Architecture documentation is available in the [scenario architecture guide](https://krkn-chaos.dev/docs/developers-guide/scenario-architecture/) and [repository ecosystem overview](https://krkn-chaos.dev/docs/overview/); use cases and target users are described in the [Krkn documentation](https://krkn-chaos.dev/docs/krkn/#use-case-and-target-personas). Krkn uses a plugin-based architecture, with [krkn-lib](https://github.com/krkn-chaos/krkn-lib) providing Kubernetes/OpenShift client abstractions for scenarios across cloud providers.
 
 - [x] **Document the project's release process.**
 
@@ -307,13 +323,13 @@ The project provided the TOC with a list of adopters for verification of use of 
 
 Refer to the Adoption portion of this document.
 
-- [ ] **Clearly documented integrations and/or compatibility with other CNCF projects as well as non-CNCF projects.**
+- [x] **Clearly documented integrations and/or compatibility with other CNCF projects as well as non-CNCF projects.**
 
-CNCF project integrations:
-- **[Kubernetes](https://kubernetes.io/)** (CNCF graduated) — Krkn is built natively on the Kubernetes API; all chaos scenarios interact directly with the Kubernetes control plane
-- **[Prometheus](https://prometheus.io/)** (CNCF graduated) — integrated for metrics collection and monitoring during chaos scenario execution
-- **[Kubevirt](https://kubevirt.io)** (CNCF graduated) - Kubevirt dedicated scenarios
-- **[OCM](https://open-cluster-management.io)** (CNCF incubating) - krkn-operator’s OCM integration enables krkn to authenticate to clusters through OCM.”
+CNCF project integrations (documented in Krkn's own documentation):
+- **[Kubernetes](https://kubernetes.io/)** (CNCF graduated) — Krkn is built natively on the Kubernetes API; see the [project overview](https://krkn-chaos.dev/docs/overview/) and [scenario architecture](https://krkn-chaos.dev/docs/developers-guide/scenario-architecture/).
+- **[Prometheus](https://prometheus.io/)** (CNCF graduated) — used for metrics collection and monitoring; see the [metrics validation user journey](https://krkn-chaos.dev/docs/getting-started/user-journeys/metrics-validation/) and [Prometheus health checks](https://krkn-chaos.dev/docs/krkn/health-checks/prometheus-alerts/).
+- **[KubeVirt](https://kubevirt.io/)** (CNCF graduated) — dedicated KubeVirt/VMI scenarios documented in the [KubeVirt outage](https://krkn-chaos.dev/docs/scenarios/kubevirt-outage/) and [VMI outage](https://krkn-chaos.dev/docs/scenarios/vmi-outage/) guides.
+- **[OCM](https://open-cluster-management.io/)** (CNCF incubating) — krkn-operator's integration supports authentication to managed clusters; see the [multi-cluster user journey](https://krkn-chaos.dev/docs/getting-started/user-journeys/multi-cluster/) and [OCM/ACM integration](https://krkn-chaos.dev/docs/krkn/#ocm--acm-integration).
 
 Non-CNCF integrations:
 - **Red Hat OpenShift** — primary enterprise Kubernetes distribution for production use cases
@@ -321,7 +337,5 @@ Non-CNCF integrations:
 - **Cloud providers** — AWS, Azure, GCP, IBM Cloud, VMware, Alibaba Cloud, OpenStack (native SDK integrations)
 - **[Scarf](https://scarf.sh/)** — package distribution gateway (`krkn-chaos.gateway.scarf.sh`) used for release artifact distribution and download analytics
 - **[krknctl](https://github.com/krkn-chaos/krknctl)** — CLI client providing a UX layer over the krkn API
-
-Direct links to Krkn documentation for each integration remain to be added, as requested in the PR review.
 
 ## Additional Information
