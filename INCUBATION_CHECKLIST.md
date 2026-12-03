@@ -97,7 +97,7 @@ See the required Governance Review item above; no completed review link has been
 
 - [ ] **Governance has continuously been iterated upon by the project as a result of their experience applying it, with the governance history demonstrating evolution of maturity alongside the project's maturity evolution.**
 
-Governance evolution can be reviewed via the [git history of GOVERNANCE.md](https://github.com/krkn-chaos/krkn/commits/main/GOVERNANCE.md). The project has grown from initial Sandbox acceptance through expanding its contributor ladder and formalizing security and release processes.
+The governance charter has changed over time: in September 2025 the project added maintainer-role definitions, and in March 2026 it adopted a fuller CNCF-style charter covering the four contributor roles, Maintainer Council, meetings, voting, maintainer lifecycle, and security response. The [2025 role update](https://github.com/krkn-chaos/krkn/commit/d77e6dc) and [2026 charter update](https://github.com/krkn-chaos/krkn/commit/6da7c9d) are visible in Git history. The commits do not explain how these changes resulted from the project's experience or maturity, so that rationale remains to be documented.
 
 - [ ] **If the project has subprojects: subproject leadership, contribution, maturity status documented, including add/remove process.**
 
@@ -110,69 +110,77 @@ The project has seven active subprojects:
 - [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
 - [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
 
-All repositories under the `krkn-chaos` GitHub organization, including these subprojects, operate under the main Krkn project's governance and Maintainer Council. The organization-wide [governance](https://github.com/krkn-chaos/community/blob/main/GOVERNANCE.md) and [maintainer list](https://github.com/krkn-chaos/community/blob/main/MAINTAINERS.md) are centralized in `krkn-chaos/community`. Subproject leadership, maturity status, and contribution details can be made more explicit as part of the open governance item above.
+All seven subprojects follow the project-wide maintainer lifecycle and Maintainer Council. Their individual leads, maturity status, and contribution practices are not yet documented repository by repository, so this criterion remains open.
 
 ### Required
 
 - [x] **Clear and discoverable project governance documentation.**
 
-Project governance is documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md), which defines the Maintainer Council, five contributor roles, decision-making, and meeting cadence. The governance document is available at the repository root.
+The project has four contributor roles: Contributor, Member, Maintainer, and Owner. Maintainers collectively form the Maintainer Council, which sets technical direction, manages releases and project priorities, and resolves disputes. Owners administer the project and set its overall strategy. The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) is available at the repository root and linked from the [maintainer roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md).
 
 - [x] **Governance is up to date with actual project activities, including any meetings, elections, leadership, or approval processes.**
 
-[GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) documents monthly public developer meetings via Zoom (schedule posted on Slack), voting procedures (simple majority for most decisions, 2/3 supermajority for leadership changes), and all current leadership roles. [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) is kept current with active maintainers and contact information.
+Maintainers meet monthly in a public developer meeting on Zoom; the meeting link, agenda, and notes are posted in the #krkn Slack channel. The roster names two Owners, four Maintainers, and one Member. Maintainer nominations are approved by a simple majority; removal requires a two-thirds vote. Closed meetings are used for security reports and Code of Conduct cases, with the involved maintainer excluded from a case concerning them. The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [current roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) record these practices.
 
 - [x] **Governance clearly documents [vendor-neutrality](https://contribute.cncf.io/maintainers/community/vendor-neutrality/) of project direction.**
 
-[GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) establishes that project direction is controlled by the Maintainer Council operating by lazy consensus, with no single company holding veto power. All significant decisions are made transparently via public vote, and the project is hosted in the vendor-neutral `krkn-chaos` GitHub organization.
+The project commits to openness, fairness, and “Community over Product or Company”; contributors participate as individuals, and maintainer nominations are evaluated without prejudice to employer. Maintainers collectively direct the project through lazy consensus and documented votes. No employer is assigned decision-making authority by the governance process. The project is hosted in the `krkn-chaos` organization, and the [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) states these principles.
 
 - [x] **Document how the project makes decisions on leadership, contribution acceptance, requests to the CNCF, and changes to governance or project goals.**
 
-Decision-making is fully documented in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md):
-- Lazy consensus (via [Apache model](https://community.apache.org/committers/lazyConsensus.html)) for day-to-day decisions
-- Simple majority vote by Maintainer Council for significant changes
-- 2/3 supermajority for maintainer removal and governance amendments
-- CNCF requests handled by the Maintainer Council on behalf of the project
+Day-to-day decisions use lazy consensus; any Maintainer may call a vote. Most decisions require a simple majority of Maintainers. A new Maintainer is nominated by an existing Maintainer and approved by simple majority; changes to the governance charter and Maintainer removal require a two-thirds vote. Any Maintainer may propose a CNCF resource request on the mailing list or at a monthly meeting, where Maintainers approve it by simple majority. Maintainers may also delegate CNCF work to community members. Members review contributions, and Maintainers have repository write access and merge patches. These processes are set out in the [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [contribution guidance](https://krkn-chaos.dev/docs/contribution-guidelines/).
 
 - [x] **Document how role, function-based members, or sub-teams are assigned, onboarded, and removed for specific teams (example: Security Response Committee).**
 
-[GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) documents onboarding requirements for each contributor level (activity thresholds, PR review counts, collaboration standards). The Security Response Team is appointed from and composed of the project Maintainers as described in [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md).
+The Maintainers appoint the Security Response Team. It may be the Maintainer Council itself or a delegated group of at least two contributors; the Maintainers review its membership at least annually. The team handles vulnerability reports under the process in [SECURITY.md](https://github.com/krkn-chaos/krkn/blob/main/SECURITY.md). Maintainer onboarding requirements and approval are described below.
 
-- [ ] **Document a complete maintainer lifecycle process (including roles, onboarding, offboarding, and emeritus status).**
+- [x] **Document a complete maintainer lifecycle process (including roles, onboarding, offboarding, and emeritus status).**
 
-The [governance document](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) describes maintainer nomination, approval, resignation, and removal. Emeritus status still needs to be documented.
+The contributor path is Contributor → Member → Maintainer → Owner. To qualify as a Maintainer, a contributor must participate for at least three months, review five non-trivial PRs, and contribute three non-trivial merged PRs, as well as demonstrate collaboration and project knowledge. An existing Maintainer nominates a candidate on the maintainer mailing list; a simple majority approves. Maintainers may resign, or be removed for inactivity, failure to meet responsibilities, or Code of Conduct violations by a two-thirds vote. A departing Maintainer may become Emeritus, remain available for consultation, and return to Maintainer status if their availability changes. These steps are in the [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md).
 
 - [ ] **Demonstrate usage of the maintainer lifecycle with outcomes, either through the addition or replacement of maintainers as project events have required.**
 
-The current team is listed in [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) with 2 Owners, 4 Maintainers (including Darshan Jain, [@ddjain](https://github.com/ddjain)), and 1 Member. Specific promotion or transition outcomes remain to be linked.
+The current roster has two Owners, four Maintainers, and one Member, including Darshan Jain ([@ddjain](https://github.com/ddjain)). The roster confirms the present team, but it does not record a dated promotion, replacement, or other maintainer-lifecycle outcome; that evidence remains to be added.
 
 - [ ] **Maintainer affiliations are current and a policy is in place requiring updates within 30 days of employment changes.** _(If affiliations have lapsed, document how the project identified and corrected them.)_
 
-The maintainer affiliation record and a policy requiring updates within 30 days of employment changes need to be documented.
+The roster lists names, GitHub IDs, email addresses, and roles, but does not provide an affiliation field or state a policy requiring affiliation updates within 30 days of employment changes. Both items remain to be documented.
 
 - [ ] **Document complete list of current maintainers, including names, contact information, domain of responsibility, and affiliation.**
 
-[MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) lists 2 Owners, 4 Maintainers (including Darshan Jain, [@ddjain](https://github.com/ddjain), nnd.darshan@gmail.com), and 1 Member with contact information. Affiliations and domains of responsibility need to be added or linked.
+The current roster lists the following seven people and contact addresses:
+
+| Role | Name | Email |
+|---|---|---|
+| Owner | Ravi Elluri | nelluri@redhat.com |
+| Owner | Pradeep Surisetty | psuriset@redhat.com |
+| Maintainer | Paige Patton | prubenda@redhat.com |
+| Maintainer | Tullio Sebastiani | tsebasti@redhat.com |
+| Maintainer | Yogananth Subramanian | ysubrama@redhat.com |
+| Maintainer | Darshan Jain | nnd.darshan@gmail.com |
+| Member | Sahil Shah | sahshah@redhat.com |
+
+The roster does not identify each person's domain of responsibility or explicitly record affiliations, so this criterion remains open. See [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md).
 
 - [x] **A number of active maintainers which is appropriate to the size and scope of the project.**
 
-[MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) lists 7 people: 2 Owners, 4 Maintainers, and 1 Member. See also the [contributor activity graph](https://github.com/krkn-chaos/krkn/graphs/contributors).
+The project has seven people in its current contributor roster: two Owners, four Maintainers, and one Member. This provides a Maintainer Council of four alongside two project Owners and a Member; contributor activity is visible in the [GitHub activity graph](https://github.com/krkn-chaos/krkn/graphs/contributors).
 
 - [ ] **Code and Doc ownership in Github and elsewhere matches documented governance roles.**
 
-[CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) identifies four default reviewers, including Darshan Jain (@ddjain). Full reconciliation with the maintainer roster and documentation ownership is pending.
+The repository-wide `*` rule in [CODEOWNERS](https://github.com/krkn-chaos/krkn/blob/main/.github/CODEOWNERS) requests review from Paige Patton, Tullio Sebastiani, Ravi Elluri, and Darshan Jain. It does not map ownership by code or documentation area, and the four listed reviewers are not the full seven-person roster. The project still needs to document how this reviewer set corresponds to governance roles and who owns documentation areas.
 
 - [x] **Document adoption and adherence to the CNCF Code of Conduct or the project's CoC which is based off the CNCF CoC and not in conflict with it.**
 
-The project has adopted the [CNCF Community Code of Conduct v1.3](https://github.com/krkn-chaos/krkn/blob/main/CODE_OF_CONDUCT.md), which is based on the Contributor Covenant v2.0 and is fully consistent with the CNCF CoC. Violations are reported to the [CNCF CoC Committee](https://www.cncf.io/conduct/committee/) (conduct@cncf.io) or [Kubernetes CoC Committee](https://git.k8s.io/community/committee-code-of-conduct) (conduct@kubernetes.io).
+Krkn follows the [CNCF Code of Conduct](https://github.com/cncf/foundation/blob/master/code-of-conduct.md). Community reports are handled through the private maintainer mailing list. If a Maintainer is involved in a report, two other Maintainers are designated to work with the CNCF Code of Conduct Committee. The project also provides contact routes to the [CNCF CoC Committee](https://www.cncf.io/conduct/committee/) and [Kubernetes CoC Committee](https://git.k8s.io/community/committee-code-of-conduct); the policy is linked from the [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [maintainer roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md).
 
 - [x] **CNCF Code of Conduct is cross-linked from other governance documents.**
 
-The [CNCF Code of Conduct](https://github.com/krkn-chaos/krkn/blob/main/CODE_OF_CONDUCT.md) is referenced in [GOVERNANCE.md](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) and [MAINTAINERS.md](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md), and adherence is a requirement for all contributor roles.
+The [governance charter](https://github.com/krkn-chaos/krkn/blob/main/GOVERNANCE.md) links to the CNCF Code of Conduct. The [maintainer roster](https://github.com/krkn-chaos/krkn/blob/main/MAINTAINERS.md) links to the repository's Code of Conduct, and states that it applies to all community members.
 
 - [x] **All subprojects, if any, are listed.**
 
-Subprojects are listed in the project README and this incubation document:
+The application lists all seven subprojects:
 - [krknctl](https://github.com/krkn-chaos/krknctl) — CLI client for interacting with krkn
 - [krkn-hub](https://github.com/krkn-chaos/krkn-hub) — Hub of pre-built, containerized chaos scenarios
 - [krkn-ai](https://github.com/krkn-chaos/krkn-ai) — AI-driven chaos experiment discovery and recommendation engine
@@ -181,7 +189,7 @@ Subprojects are listed in the project README and this incubation document:
 - [krkn-operator-console](https://github.com/krkn-chaos/krkn-operator-console) — Web console and Chaos Studio for the Krkn Operator
 - [krkn-lib](https://github.com/krkn-chaos/krkn-lib) — Foundation library shared across krkn and its subprojects
 
-All subprojects operate under the main Krkn project's governance; the organization-wide maintainer list is centralized in [krkn-chaos/community](https://github.com/krkn-chaos/community).
+All seven follow the main Krkn project's governance and Maintainer Council; the organization-wide maintainer list is centralized in [krkn-chaos/community](https://github.com/krkn-chaos/community).
 
 ## Contributors and Community
 
