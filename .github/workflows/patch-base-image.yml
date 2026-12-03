@@ -491,6 +491,9 @@ jobs:
       - functional-tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      krkn_digest: ${{ steps.krkn_manifest.outputs.digest }}
+      mirror_digest: ${{ steps.mirror_manifest.outputs.digest }}
     steps:
       - name: Check out pipeline source
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3
@@ -706,6 +709,34 @@ jobs:
               >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  image-sbom-krkn:
+    name: Attach SBOM to published Krkn image
+    needs: publish
+    if: needs.publish.result == 'success'
+    uses: ./.github/workflows/generate-image-sbom.yml
+    with:
+      image_repository: ${{ inputs.publish_target == 'production' && 'quay.io/krkn-chaos/krkn' || 'quay.io/krkn-chaos/krkn-beta' }}
+      image_digest: ${{ needs.publish.outputs.krkn_digest }}
+    secrets:
+      registry_username: ${{ secrets.QUAY_USERNAME }}
+      registry_password: ${{ secrets.QUAY_PASSWORD }}
+      cosign_private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      cosign_password: ${{ secrets.COSIGN_PASSWORD }}
+
+  image-sbom-mirror:
+    name: Attach SBOM to production mirror image
+    needs: publish
+    if: needs.publish.result == 'success' && inputs.publish_target == 'production'
+    uses: ./.github/workflows/generate-image-sbom.yml
+    with:
+      image_repository: quay.io/redhat-chaos/krkn
+      image_digest: ${{ needs.publish.outputs.mirror_digest }}
+    secrets:
+      registry_username: ${{ secrets.QUAY_USER_1 }}
+      registry_password: ${{ secrets.QUAY_TOKEN_1 }}
+      cosign_private_key: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      cosign_password: ${{ secrets.COSIGN_PASSWORD }}
+
   notify:
     name: Publish final vulnerability report
     if: always()
@@ -714,6 +745,8 @@ jobs:
       - build-candidates
       - functional-tests
       - publish
+      - image-sbom-krkn
+      - image-sbom-mirror
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -752,6 +785,8 @@ jobs:
           BUILD_CANDIDATES_RESULT: ${{ needs.build-candidates.result }}
           FUNCTIONAL_TESTS_RESULT: ${{ needs.functional-tests.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
+          IMAGE_SBOM_KRKN_RESULT: ${{ needs.image-sbom-krkn.result }}
+          IMAGE_SBOM_MIRROR_RESULT: ${{ needs.image-sbom-mirror.result }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -793,6 +828,8 @@ jobs:
                 --arg build_candidates "$BUILD_CANDIDATES_RESULT" \
                 --arg functional_tests "$FUNCTIONAL_TESTS_RESULT" \
                 --arg publish "$PUBLISH_RESULT" \
+                --arg image_sbom_krkn "$IMAGE_SBOM_KRKN_RESULT" \
+                --arg image_sbom_mirror "$IMAGE_SBOM_MIRROR_RESULT" \
                 '. + {
                   report_available: true,
                   report_status: $report_status,
@@ -807,7 +844,9 @@ jobs:
                     build_tools: $build_tools,
                     build_candidates: $build_candidates,
                     functional_tests: $functional_tests,
-                    publish: $publish
+                    publish: $publish,
+                    image_sbom_krkn: $image_sbom_krkn,
+                    image_sbom_mirror: $image_sbom_mirror
                   }
                 }' "$summary" > "$summary.tmp"; then
                 mv "$summary.tmp" "$summary"
@@ -834,6 +873,8 @@ jobs:
               --arg build_candidates "$BUILD_CANDIDATES_RESULT" \
               --arg functional_tests "$FUNCTIONAL_TESTS_RESULT" \
               --arg publish "$PUBLISH_RESULT" \
+              --arg image_sbom_krkn "$IMAGE_SBOM_KRKN_RESULT" \
+              --arg image_sbom_mirror "$IMAGE_SBOM_MIRROR_RESULT" \
               '{
                 report_available: false,
                 report_status: $report_status,
@@ -860,7 +901,9 @@ jobs:
                   build_tools: $build_tools,
                   build_candidates: $build_candidates,
                   functional_tests: $functional_tests,
-                  publish: $publish
+                  publish: $publish,
+                  image_sbom_krkn: $image_sbom_krkn,
+                  image_sbom_mirror: $image_sbom_mirror
                 }
               }' > "$summary"
           fi
@@ -951,7 +994,7 @@ jobs:
               echo "- Baseline diagnostic: $baseline_error"
             fi
             echo "- Candidate report status: $report_status"
-            echo "- Pipeline jobs: build-tools=$BUILD_TOOLS_RESULT; build-candidates=$BUILD_CANDIDATES_RESULT; functional-tests=$FUNCTIONAL_TESTS_RESULT; publish=$PUBLISH_RESULT"
+            echo "- Pipeline jobs: build-tools=$BUILD_TOOLS_RESULT; build-candidates=$BUILD_CANDIDATES_RESULT; functional-tests=$FUNCTIONAL_TESTS_RESULT; publish=$PUBLISH_RESULT; sbom-krkn=$IMAGE_SBOM_KRKN_RESULT; sbom-mirror=$IMAGE_SBOM_MIRROR_RESULT"
             if [[ "$report_available" == true ]]; then
               echo "- Candidate architectures scanned: $(jq -r '(.architectures // []) | join(", ")' "$summary")"
               echo "- Unique vulnerability IDs after: $(jq -r '.unique_vulnerability_ids' "$summary"); $(jq -r '.unique_fixable_vulnerability_ids' "$summary") with published fixes"
@@ -1015,6 +1058,9 @@ jobs:
           BUILD_CANDIDATES_RESULT: ${{ needs.build-candidates.result }}
           FUNCTIONAL_TESTS_RESULT: ${{ needs.functional-tests.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
+          PUBLISH_TARGET: ${{ inputs.publish_target }}
+          IMAGE_SBOM_KRKN_RESULT: ${{ needs.image-sbom-krkn.result }}
+          IMAGE_SBOM_MIRROR_RESULT: ${{ needs.image-sbom-mirror.result }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -1025,7 +1071,11 @@ jobs:
           report_available=${REPORT_AVAILABLE:-false}
           report_status=${REPORT_STATUS:-summary_failed}
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          if [[ "$BUILD_TOOLS_RESULT" == success && "$BUILD_CANDIDATES_RESULT" == success && "$FUNCTIONAL_TESTS_RESULT" == success && "$PUBLISH_RESULT" == success ]]; then
+          mirror_sbom_ok=false
+          if [[ "$PUBLISH_TARGET" != production || "$IMAGE_SBOM_MIRROR_RESULT" == success ]]; then
+            mirror_sbom_ok=true
+          fi
+          if [[ "$BUILD_TOOLS_RESULT" == success && "$BUILD_CANDIDATES_RESULT" == success && "$FUNCTIONAL_TESTS_RESULT" == success && "$PUBLISH_RESULT" == success && "$IMAGE_SBOM_KRKN_RESULT" == success && "$mirror_sbom_ok" == true ]]; then
             pipeline_state=passed
           else
             pipeline_state=failed
@@ -1059,6 +1109,8 @@ jobs:
             --arg candidates "$BUILD_CANDIDATES_RESULT" \
             --arg tests "$FUNCTIONAL_TESTS_RESULT" \
             --arg publish "$PUBLISH_RESULT" \
+            --arg image_sbom_krkn "$IMAGE_SBOM_KRKN_RESULT" \
+            --arg image_sbom_mirror "$IMAGE_SBOM_MIRROR_RESULT" \
             --arg run_url "$run_url" '
             def status_icon($status):
               if $status == "success" then ":white_check_mark:"
@@ -1114,7 +1166,9 @@ jobs:
                   {type:"mrkdwn", text:(status_icon($build_tools) + " *Tool builds* " + $build_tools)},
                   {type:"mrkdwn", text:(status_icon($candidates) + " *Candidate images* " + $candidates)},
                   {type:"mrkdwn", text:(status_icon($tests) + " *Functional tests* " + $tests)},
-                  {type:"mrkdwn", text:(status_icon($publish) + " *Publish* " + $publish)}
+                  {type:"mrkdwn", text:(status_icon($publish) + " *Publish* " + $publish)},
+                  {type:"mrkdwn", text:(status_icon($image_sbom_krkn) + " *Krkn image SBOM* " + $image_sbom_krkn)},
+                  {type:"mrkdwn", text:(status_icon($image_sbom_mirror) + " *Mirror image SBOM* " + $image_sbom_mirror)}
                 ]},
                 {type:"divider"},
                 {type:"section", text:{type:"mrkdwn", text:("<" + $run_url + "|📋 Open workflow run · Download JSON report/diagnostics>")}}
