@@ -16,6 +16,7 @@ import os
 import logging
 import krkn.scenario_plugins.node_actions.common_node_functions as nodeaction
 from krkn.scenario_plugins.node_actions.abstract_node_scenarios import (
+    NodeStopIssuedError,
     abstract_node_scenarios,
 )
 from azure.mgmt.compute import ComputeManagementClient
@@ -23,8 +24,10 @@ from azure.mgmt.network import NetworkManagementClient
 from azure.mgmt.network.models import SecurityRule, Subnet
 
 from azure.identity import DefaultAzureCredential
+from azure.core.exceptions import AzureError, ResourceNotFoundError
 from krkn_lib.k8s import KrknKubernetes
 from krkn_lib.models.k8s import AffectedNode, AffectedNodeStatus
+from krkn.utils.wait import wait_or_fail
 
 class Azure:
     def __init__(self):
@@ -127,13 +130,14 @@ class Azure:
         start_time = time.time()
         status = self.get_vm_status(resource_group, vm_name)
         while status and status.code != "PowerState/running":
-            status = self.get_vm_status(resource_group, vm_name)
-            logging.info("Vm %s is still not running, sleeping for 5 seconds" % vm_name)
-            time.sleep(5)
-            time_counter += 5
             if time_counter >= timeout:
                 logging.info("Vm %s is still not ready in allotted time" % vm_name)
                 return False
+            sleep_time = min(5, timeout - time_counter)
+            logging.info("Vm %s is still not running, sleeping for %s seconds" % (vm_name, sleep_time))
+            time.sleep(sleep_time)
+            time_counter += sleep_time
+            status = self.get_vm_status(resource_group, vm_name)
         end_time = time.time()
         if affected_node:
             affected_node.set_affected_node_status("running", end_time - start_time)
@@ -145,13 +149,14 @@ class Azure:
         start_time = time.time()
         status = self.get_vm_status(resource_group, vm_name)
         while status and status.code != "PowerState/stopped":
-            status = self.get_vm_status(resource_group, vm_name)
-            logging.info("Vm %s is still stopping, sleeping for 5 seconds" % vm_name)
-            time.sleep(5)
-            time_counter += 5
             if time_counter >= timeout:
                 logging.info("Vm %s is still not stopped in allotted time" % vm_name)
                 return False
+            sleep_time = min(5, timeout - time_counter)
+            logging.info("Vm %s is still stopping, sleeping for %s seconds" % (vm_name, sleep_time))
+            time.sleep(sleep_time)
+            time_counter += sleep_time
+            status = self.get_vm_status(resource_group, vm_name)
         end_time = time.time()
         if affected_node:
             affected_node.set_affected_node_status("stopped", end_time - start_time)
@@ -160,29 +165,28 @@ class Azure:
     # Wait until the node instance is terminated
     def wait_until_terminated(self, resource_group, vm_name, timeout, affected_node):
         start_time = time.time()
-        statuses = self.compute_client.virtual_machines.instance_view(
-            resource_group, vm_name
-        ).statuses[0]
-        logging.info("vm status " + str(statuses))
         time_counter = 0
-        while statuses.code == "ProvisioningState/deleting":
+        while True:
             try:
                 statuses = self.compute_client.virtual_machines.instance_view(
                     resource_group, vm_name
-                ).statuses[0]
-                logging.info("Vm %s is still deleting, waiting 10 seconds" % vm_name)
-                time.sleep(10)
-                time_counter += 10
-                if time_counter >= timeout:
-                    logging.info("Vm %s was not terminated in allotted time" % vm_name)
-                    return False
-            except Exception:
+                ).statuses
+                code = statuses[0].code if statuses else None
+                logging.info("Vm %s is not deleted yet (%s)" % (vm_name, code))
+            except ResourceNotFoundError:
                 logging.info("Vm %s is terminated" % vm_name)
                 end_time = time.time()
                 if affected_node:
                     affected_node.set_affected_node_status("terminated", end_time - start_time)
                 return True
-
+            except AzureError as e:
+                logging.warning("Could not get the status of vm %s, retrying: %s" % (vm_name, e))
+            if time_counter >= timeout:
+                logging.info("Vm %s was not terminated in allotted time" % vm_name)
+                return False
+            sleep_time = min(10, timeout - time_counter)
+            time.sleep(sleep_time)
+            time_counter += sleep_time
 
     def create_security_group(self, resource_group, name, region, ip_address): 
 
@@ -241,7 +245,10 @@ class azure_node_scenarios(abstract_node_scenarios):
                     % (vm_name, resource_group)
                 )
                 self.azure.start_instances(resource_group, vm_name)
-                self.azure.wait_until_running(resource_group, vm_name, timeout, affected_node=affected_node)
+                wait_or_fail(
+                    self.azure.wait_until_running(resource_group, vm_name, timeout, affected_node=affected_node),
+                    "vm %s to be running" % vm_name,
+                )
                 if self.node_action_kube_check:
                     nodeaction.wait_for_ready_status(vm_name, timeout, self.kubecli, affected_node)
                 logging.info("Node with instance ID: %s is in running state" % node)
@@ -253,11 +260,12 @@ class azure_node_scenarios(abstract_node_scenarios):
                 )
                 logging.error("node_start_scenario injection failed!")
 
-                raise RuntimeError()
+                raise RuntimeError("node_start_scenario injection failed") from e
             self.affected_nodes_status.affected_nodes.append(affected_node)
 
     # Node scenario to stop the node
     def node_stop_scenario(self, instance_kill_count, node, timeout, poll_interval):
+        stop_issued = False
         for _ in range(instance_kill_count):
             affected_node = AffectedNode(node)
             try:
@@ -269,7 +277,11 @@ class azure_node_scenarios(abstract_node_scenarios):
                     % (vm_name, resource_group)
                 )
                 self.azure.stop_instances(resource_group, vm_name)
-                self.azure.wait_until_stopped(resource_group, vm_name, timeout, affected_node=affected_node)
+                stop_issued = True
+                wait_or_fail(
+                    self.azure.wait_until_stopped(resource_group, vm_name, timeout, affected_node=affected_node),
+                    "vm %s to be stopped" % vm_name,
+                )
                 logging.info("Node with instance ID: %s is in stopped state" % vm_name)
                 if self.node_action_kube_check:
                     nodeaction.wait_for_unknown_status(vm_name, timeout, self.kubecli, affected_node)
@@ -280,7 +292,8 @@ class azure_node_scenarios(abstract_node_scenarios):
                 )
                 logging.error("node_stop_scenario injection failed!")
 
-                raise RuntimeError()
+                error = NodeStopIssuedError if stop_issued else RuntimeError
+                raise error("node_stop_scenario injection failed") from e
             self.affected_nodes_status.affected_nodes.append(affected_node)
 
     # Node scenario to terminate the node
@@ -296,7 +309,10 @@ class azure_node_scenarios(abstract_node_scenarios):
                     % (vm_name, resource_group)
                 )
                 self.azure.terminate_instances(resource_group, vm_name)
-                self.azure.wait_until_terminated(resource_group, vm_name, timeout, affected_node)
+                wait_or_fail(
+                    self.azure.wait_until_terminated(resource_group, vm_name, timeout, affected_node),
+                    "vm %s to be terminated" % vm_name,
+                )
                 for _ in range(timeout):
                     if vm_name not in self.kubecli.list_nodes():
                         break
@@ -314,7 +330,7 @@ class azure_node_scenarios(abstract_node_scenarios):
                 )
                 logging.error("node_termination_scenario injection failed!")
 
-                raise RuntimeError()
+                raise RuntimeError("node_termination_scenario injection failed") from e
             self.affected_nodes_status.affected_nodes.append(affected_node)
 
 
