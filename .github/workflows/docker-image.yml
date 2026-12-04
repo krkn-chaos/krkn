@@ -369,6 +369,9 @@ jobs:
       cosign_password: ${{ secrets.COSIGN_PASSWORD }}
 
   security-badge:
+    concurrency:
+      group: krkn-lib-docs-badge-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     name: Generate Security Badge
