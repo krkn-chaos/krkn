@@ -47,6 +47,8 @@ class SynFloodScenarioPlugin(AbstractScenarioPlugin):
             else:
                 target_services = [config["target-service"]]
 
+            # Only the label path can get here: parse_config rejects a config
+            # with neither field set, so target-service is non-empty otherwise.
             if not target_services:
                 logging.error(
                     f"SynFloodScenarioPlugin no service in namespace "
