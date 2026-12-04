@@ -131,6 +131,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "secret": "true",
     "group": "prometheus"
   },
   {
@@ -289,6 +290,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "secret": "true",
     "group": "elasticsearch"
   },
   {
@@ -376,6 +378,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "secret": "true",
     "group": "telemetry"
   },
   {
@@ -532,6 +535,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "secret": "true",
     "group": "health_check"
   },
   {
@@ -542,6 +546,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "secret": "true",
     "group": "health_check"
   },
   {
