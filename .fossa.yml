@@ -1,0 +1,26 @@
+version: 3
+
+server: https://app.fossa.com
+project: kraken
+
+analyze:
+  python:
+    version: "3"
+
+# Exclude known false positives
+paths:
+  exclude:
+    - node_modules
+    - venv
+    - .venv
+    - vendor
+
+# NOTE: LGPL dependencies (paramiko: LGPL-2.1, python-ipmi: LGPL-2.1-or-later)
+# are TRUE positives, reviewed and accepted as Apache-2.0 compatible — see
+# THIRD-PARTY-NOTICES.md. Mark their FOSSA issues as reviewed in the FOSSA UI;
+# do NOT override their detected licenses.
+
+# License corrections are not supported in fossa.yml — record them in the
+# FOSSA UI instead (mark the finding reviewed / set the license on the
+# project). The NumPy finding is a known false positive: FOSSA detects GPL,
+# but numpy 1.26.4 is BSD-3-Clause licensed.
