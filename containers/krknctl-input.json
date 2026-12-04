@@ -168,8 +168,9 @@
     "short_description": "Cluster alerts path file (in container)",
     "description": "Allows to specify a different alert file path",
     "variable": "ALERTS_PATH",
-    "type": "string",
+    "type": "file",
     "default": "config/alerts.yaml",
+    "mount_path": "/home/krkn/alerts.yaml",
     "required": "false",
     "group": "prometheus"
   },
@@ -208,8 +209,9 @@
     "short_description": "Cluster metrics path file (in container)",
     "description": "Allows to specify a different metrics file path",
     "variable": "METRICS_PATH",
-    "type": "string",
+    "type": "file",
     "default": "config/metrics-aggregated.yaml",
+    "mount_path": "/home/krkn/metrics-aggregated.yaml",
     "required": "false",
     "group": "prometheus"
   },
@@ -844,6 +846,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "command",
     "group": "triggers"
   },
   {
@@ -854,6 +857,7 @@
     "type": "number",
     "default": "0",
     "required": "false",
+    "trigger_type": "command",
     "group": "triggers"
   },
   {
@@ -908,6 +912,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -918,6 +923,7 @@
     "type": "string",
     "default": "GET",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -928,6 +934,7 @@
     "type": "number",
     "default": "200",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -939,6 +946,7 @@
     "default": "",
     "required": "false",
     "secret": "true",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -949,6 +957,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -959,6 +968,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -969,6 +979,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -979,6 +990,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -989,6 +1001,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -999,6 +1012,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -1009,6 +1023,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "prometheus",
     "group": "triggers"
   },
   {
@@ -1019,6 +1034,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "prometheus",
     "group": "triggers"
   },
   {
@@ -1030,6 +1046,7 @@
     "default": "",
     "required": "false",
     "secret": "true",
+    "trigger_type": "prometheus",
     "group": "triggers"
   }
 ]
