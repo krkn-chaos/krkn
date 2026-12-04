@@ -303,6 +303,45 @@ class TestContainerScenarioPlugin(unittest.TestCase):
             self.plugin.container_killing_in_pod(scenario, kubecli)
         kubecli.get_pod_info.assert_not_called()
 
+    def test_action_is_the_signal_sent_to_the_main_process(self):
+        """action N sends signal N to PID 1 of the container (#1717), not
+        SIGTERM to the process with id N."""
+        for action in (1, 9, 15):
+            with self.subTest(action=action):
+                kubecli = self._make_kubecli({"pod1": ["c1"]})
+                scenario = self._scenario(container_name="c1")
+                scenario["action"] = action
+
+                self.plugin.container_killing_in_pod(scenario, kubecli)
+
+                kubecli.exec_cmd_in_pod.assert_called_once_with(
+                    f"kill -{action} 1", "pod1", "test-ns", "c1"
+                )
+
+    def test_boolean_action_is_rejected(self):
+        """A YAML boolean is an int in Python; it must not become `kill -True 1`."""
+        kubecli = self._make_kubecli({"pod1": ["c1"]})
+        scenario = self._scenario(container_name="c1")
+        scenario["action"] = True
+
+        with self.assertRaises(RuntimeError):
+            self.plugin.container_killing_in_pod(scenario, kubecli)
+        kubecli.exec_cmd_in_pod.assert_not_called()
+
+    def test_missing_action_sends_sigterm_to_the_main_process(self):
+        """Without an action, PID 1 gets SIGTERM, as `kill 1` did on main."""
+        kubecli = self._make_kubecli({"pod1": ["c1"]})
+        scenario = self._scenario(container_name="c1")
+        del scenario["action"]
+
+        with self.assertLogs(level="INFO") as logs:
+            self.plugin.container_killing_in_pod(scenario, kubecli)
+
+        kubecli.exec_cmd_in_pod.assert_called_once_with(
+            "kill -15 1", "pod1", "test-ns", "c1"
+        )
+        self.assertTrue(any("signal 15" in line for line in logs.output))
+
 
 if __name__ == "__main__":
     unittest.main()
