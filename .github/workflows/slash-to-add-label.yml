@@ -4,8 +4,11 @@ on:
   issue_comment:
     types: [created]
 
+# Least-privilege default; the job below elevates issues/pull-requests write
+# for the reusable labeling workflow.
+permissions: read-all
 
-jobs: 
+jobs:
     add-label:
       permissions:
         issues: write
