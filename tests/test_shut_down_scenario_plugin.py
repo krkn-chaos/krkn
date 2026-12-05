@@ -132,7 +132,8 @@ class TestShutDownScenarioPlugin(unittest.TestCase):
         self.assertEqual(len(affected_nodes_status.affected_nodes), 2)
 
     @patch('krkn.scenario_plugins.shut_down.shut_down_scenario_plugin.AWS')
-    def test_cluster_shut_down_aborts_when_rollback_registration_fails(self, mock_aws_class):
+    @patch('time.sleep')
+    def test_cluster_shut_down_aborts_when_rollback_registration_fails(self, mock_sleep, mock_aws_class):
         """
         Nodes are never stopped if the rollback can't be persisted
         """
