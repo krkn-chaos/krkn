@@ -349,6 +349,8 @@ class TestSynFloodRun(unittest.TestCase):
                 self._create_mocks()
             )
             mock_lib_kubernetes.service_exists.return_value = True
+            # pods report finished, so a missing abort fails fast instead of hanging
+            mock_lib_kubernetes.is_pod_running.return_value = False
 
             plugin = SynFloodScenarioPlugin()
             plugin.rollback_handler = MagicMock()
