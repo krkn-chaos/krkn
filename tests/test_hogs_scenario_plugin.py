@@ -9,6 +9,8 @@ Usage:
 Assisted By: Claude Code
 """
 
+import base64
+import json
 import queue
 import unittest
 from unittest.mock import MagicMock
@@ -16,6 +18,7 @@ from unittest.mock import MagicMock
 from krkn_lib.k8s import KrknKubernetes
 from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 
+from krkn.rollback.config import RollbackContent
 from krkn.scenario_plugins.hogs.hogs_scenario_plugin import HogsScenarioPlugin
 
 
@@ -66,7 +69,7 @@ class TestHogsScenarioPlugin(unittest.TestCase):
         """If the rollback for any node can't be saved, no hog pod is deployed
         on any node."""
         self.plugin.rollback_handler = MagicMock()
-        self.plugin.rollback_handler.set_rollback_callable.side_effect = [True, False, True]
+        self.plugin.rollback_handler.set_rollback_callable.return_value = False
         self.plugin.run_scenario_worker = MagicMock()
         lib_k8s = MagicMock()
         q = queue.Queue()
@@ -78,22 +81,40 @@ class TestHogsScenarioPlugin(unittest.TestCase):
         self.plugin.run_scenario_worker.assert_not_called()
         lib_k8s.deploy_hog.assert_not_called()
 
-    def test_each_worker_gets_its_registered_pod_name(self):
-        """Every node's rollback is saved first, and each worker deploys the
-        pod name that was saved for it."""
+    def test_one_rollback_holds_every_pod_name(self):
+        """The rollback is saved once, before any deploy, with every node's
+        pod name, and each worker deploys one of those names."""
         self.plugin.rollback_handler = MagicMock()
         self.plugin.rollback_handler.set_rollback_callable.return_value = True
         self.plugin.run_scenario_worker = MagicMock()
         q = queue.Queue()
-        self.plugin.run_scenario(self._stub_config(), MagicMock(), ["node-a", "node-b"], q)
+        self.plugin.run_scenario(
+            self._stub_config(), MagicMock(), ["node-a", "node-b", "node-c"], q
+        )
 
-        registered = [
-            c.args[1].resource_identifier
-            for c in self.plugin.rollback_handler.set_rollback_callable.call_args_list
-        ]
+        calls = self.plugin.rollback_handler.set_rollback_callable.call_args_list
+        self.assertEqual(len(calls), 1)
+        registered = json.loads(base64.b64decode(calls[0].args[1].resource_identifier))
         deployed = [c.args[3] for c in self.plugin.run_scenario_worker.call_args_list]
-        self.assertEqual(len(registered), 2)
+        self.assertEqual(len(registered), 3)
         self.assertEqual(sorted(registered), sorted(deployed))
+
+    def test_rollback_deletes_every_hog_pod(self):
+        """Rollback deletes all pods, and one failed delete doesn't stop the rest."""
+        lib_k8s = MagicMock()
+        lib_k8s.delete_pod.side_effect = [None, Exception("gone"), None]
+        lib_telemetry = MagicMock()
+        lib_telemetry.get_lib_kubernetes.return_value = lib_k8s
+        names = ["cpu-hog-a", "cpu-hog-b", "cpu-hog-c"]
+        content = RollbackContent(
+            namespace="default",
+            resource_identifier=base64.b64encode(json.dumps(names).encode()).decode(),
+        )
+        HogsScenarioPlugin.rollback_hog_pods(content, lib_telemetry)
+        self.assertEqual(
+            [c.args for c in lib_k8s.delete_pod.call_args_list],
+            [(n, "default") for n in names],
+        )
 
     def test_run_scenario_no_exception(self):
         """Empty exception queue means run_scenario does not raise."""
