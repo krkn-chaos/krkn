@@ -134,6 +134,19 @@ class TestGCP(unittest.TestCase):
         ):
             self.assertIsNone(self.gcp.get_node_instance(node), node)
 
+    def test_get_node_instance_without_zone(self):
+        """Without a zone the global DNS name still matches and no zonal name is built"""
+        instances = self._set_instances('node-1')
+        instances[0].zone = None
+
+        self.assertEqual(
+            self.gcp.get_node_instance('node-1.c.test-project-123.internal'),
+            instances[0],
+        )
+        self.assertIsNone(
+            self.gcp.get_node_instance('node-1.None.c.test-project-123.internal')
+        )
+
     def test_get_node_instance_does_not_match_name_prefix(self):
         """An instance whose name is a prefix of the node name is a different VM"""
         self._set_instances('worker-1')

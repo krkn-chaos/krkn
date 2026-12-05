@@ -37,11 +37,11 @@ class GCP:
     def _node_is_instance(self, node, instance):
         if node == instance.name:
             return True
+        names = [f"{instance.name}.c.{self.project_id}.internal"]
         zone = self.get_instance_zone(instance)
-        return node in (
-            f"{instance.name}.c.{self.project_id}.internal",
-            f"{instance.name}.{zone}.c.{self.project_id}.internal",
-        )
+        if zone:
+            names.append(f"{instance.name}.{zone}.c.{self.project_id}.internal")
+        return node in names
 
     # Get the instance of the node
     def get_node_instance(self, node):
