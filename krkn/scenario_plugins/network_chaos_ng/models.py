@@ -106,6 +106,11 @@ class NetworkChaosConfig(BaseNetworkChaosConfig):
     bandwidth: Optional[str] = None
     force: Optional[bool] = None
 
+    def __post_init__(self):
+        # YAML loads `loss: 10` as an int; keep it a string like `loss: "10"`
+        if isinstance(self.loss, int):
+            self.loss = str(self.loss)
+
     def validate(self) -> list[str]:
         errors = super().validate()
         latency_regex = re.compile(r"^(\d+)(us|ms|s)$")
@@ -121,6 +126,6 @@ class NetworkChaosConfig(BaseNetworkChaosConfig):
                     "bandwidth must be a number followed by `bit` `kbit` or `mbit` or `tbit`"
                 )
         if self.loss:
-            if "%" in self.loss or not self.loss.isdigit():
+            if not isinstance(self.loss, str) or not self.loss.isdigit():
                 errors.append("loss must be a number followed without the `%` symbol")
         return errors
