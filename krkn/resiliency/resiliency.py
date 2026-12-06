@@ -132,11 +132,13 @@ class Resiliency:
             )
             weight = 1
 
+        slo_display_names: Dict[str, str] = {}
         slo_results = evaluate_slos(
             prom_cli=prom_cli,
             slo_list=self._slos,
             start_time=start_time,
             end_time=end_time,
+            rendered_names=slo_display_names,
         )
         slo_defs = {slo["name"]: {"severity": slo["severity"], "weight": slo.get("weight")} for slo in self._slos}
         score, breakdown = calculate_resiliency_score(
@@ -144,20 +146,21 @@ class Resiliency:
             prometheus_results=slo_results,
             health_check_results=health_check_results or {},
         )
-        self.scenario_reports.append(
-            {
-                "name": scenario_name,
-                "window": {
-                    "start": start_time.isoformat(),
-                    "end": end_time.isoformat(),
-                },
-                "score": score,
-                "weight": weight,
-                "breakdown": breakdown,
-                "slo_results": slo_results,
-                "health_check_results": health_check_results or {},
-            }
-        )
+        scenario_report: Dict[str, Any] = {
+            "name": scenario_name,
+            "window": {
+                "start": start_time.isoformat(),
+                "end": end_time.isoformat(),
+            },
+            "score": score,
+            "weight": weight,
+            "breakdown": breakdown,
+            "slo_results": slo_results,
+            "health_check_results": health_check_results or {},
+        }
+        if slo_display_names:
+            scenario_report["slo_display_names"] = slo_display_names
+        self.scenario_reports.append(scenario_report)
         return score
 
     def _merge_scenario_slo_results(self) -> Dict[str, bool]:
@@ -243,8 +246,13 @@ class Resiliency:
         severity_map = {slo["name"]: slo["severity"] for slo in self._slos}
         result = []
         for report in self.scenario_reports:
+            display_names = report.get("slo_display_names", {})
             slo_details = [
-                {"name": name, "severity": severity_map.get(name, "unknown"), "passed": passed}
+                {
+                    "name": name if passed else display_names.get(name, name),
+                    "severity": severity_map.get(name, "unknown"),
+                    "passed": passed,
+                }
                 for name, passed in report["slo_results"].items()
             ]
             result.append({
