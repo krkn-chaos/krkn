@@ -225,6 +225,28 @@ class TestAggregateMetrics(unittest.TestCase):
     def test_empty_metrics_list(self):
         self.assertEqual(self.plugin._aggregate_metrics([]), {})
 
+    def test_max_and_min_across_pods(self):
+        metrics_list = [
+            {"requests": 1000, "latencies": {"mean": 20000000, "max": 50000000, "min": 2000000}},
+            {"requests": 100, "latencies": {"mean": 300000000, "max": 900000000, "min": 1000000}},
+        ]
+        latencies = self.plugin._aggregate_metrics(metrics_list)["latencies"]
+
+        self.assertEqual(latencies["max"], 900000000)
+        self.assertEqual(latencies["min"], 1000000)
+        # mean is still weighted by request count
+        self.assertAlmostEqual(latencies["mean"], (20000000 * 1000 + 300000000 * 100) / 1100)
+
+    def test_max_and_min_skip_pods_without_requests(self):
+        metrics_list = [
+            {"requests": 500, "latencies": {"max": 80000000, "min": 3000000}},
+            {"requests": 0, "latencies": {"max": 0, "min": 0}},
+        ]
+        latencies = self.plugin._aggregate_metrics(metrics_list)["latencies"]
+
+        self.assertEqual(latencies["max"], 80000000)
+        self.assertEqual(latencies["min"], 3000000)
+
 
 class TestParseMetricsFromLogs(unittest.TestCase):
 
