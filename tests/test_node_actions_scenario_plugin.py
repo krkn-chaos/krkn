@@ -957,6 +957,27 @@ class TestNodeActionsScenarioPlugin(unittest.TestCase):
         )
         self.assertEqual(mock_scenario_object.node_stop_scenario.call_count, 1)
 
+    def test_negative_instance_count_is_rejected(self):
+        self._killable_nodes_by_label({
+            "node-role.kubernetes.io/worker": ["worker-1", "worker-2", "worker-3"],
+            "skip=true": ["worker-1"],
+        })
+        for scenario in (
+            {"label_selector": "node-role.kubernetes.io/worker", "instance_count": -1},
+            {"label_selector": "node-role.kubernetes.io/worker", "exclude_label": "skip=true", "instance_count": -1},
+        ):
+            mock_scenario_object = Mock()
+            mock_scenario_object.affected_nodes_status = AffectedNodeStatus()
+            with self.assertRaises(ValueError):
+                self.plugin.inject_node_scenario(
+                    "node_stop_scenario",
+                    scenario,
+                    mock_scenario_object,
+                    self.mock_kubecli,
+                    self.mock_scenario_telemetry,
+                )
+            mock_scenario_object.node_stop_scenario.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

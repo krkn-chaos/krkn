@@ -202,6 +202,10 @@ class NodeActionsScenarioPlugin(AbstractScenarioPlugin):
         label_selector = get_yaml_item_value(node_scenario, "label_selector", "")
         exclude_label = get_yaml_item_value(node_scenario, "exclude_label", "")
         parallel_nodes = get_yaml_item_value(node_scenario, "parallel", False)
+        if isinstance(instance_kill_count, int) and instance_kill_count < 0:
+            raise ValueError(
+                f"instance_count must be 0 (all matching nodes) or a positive number, got {instance_kill_count}"
+            )
 
         # Get the node to apply the scenario
         if node_name:
