@@ -39,6 +39,11 @@ class ApplicationOutageScenarioPlugin(AbstractScenarioPlugin):
                 pod_selector = get_yaml_item_value(
                     scenario_config, "pod_selector", "{}"
                 )
+                if isinstance(pod_selector, dict):
+                    pod_selector = {
+                        self._label_str(k): self._label_str(v)
+                        for k, v in pod_selector.items()
+                    }
                 traffic_type = get_yaml_item_value(
                     scenario_config, "block", "[Ingress, Egress]"
                 )
@@ -75,11 +80,11 @@ class ApplicationOutageScenarioPlugin(AbstractScenarioPlugin):
 {% if match_expressions %}
             matchExpressions:
 {% for expression in match_expressions %}
-              - key: {{ expression["key"] }}
+              - key: {{ expression["key"] | tojson }}
                 operator: NotIn
                 values:
 {% for value in expression["values"] %}
-                  - {{ value }}
+                  - {{ value | tojson }}
 {% endfor %}
 {% endfor %}
 {% endif %}
@@ -94,16 +99,22 @@ class ApplicationOutageScenarioPlugin(AbstractScenarioPlugin):
                     policy_name=policy_name,
                 )
                 yaml_spec = yaml.safe_load(rendered_spec)
-                # Block the traffic by creating network policy
-                logging.info("Creating the network policy")
-
-                self.rollback_handler.set_rollback_callable(
+                if not self.rollback_handler.set_rollback_callable(
                     self.rollback_network_policy,
                     RollbackContent(
                         namespace=namespace,
                         resource_identifier=policy_name,
                     ),
-                )
+                ):
+                    logging.error(
+                        "ApplicationOutageScenarioPlugin failed to register rollback for %s/%s, "
+                        "aborting before creating the network policy",
+                        namespace,
+                        policy_name,
+                    )
+                    return 1
+                # Block the traffic by creating network policy
+                logging.info("Creating the network policy")
                 lib_telemetry.get_lib_kubernetes().create_net_policy(
                     yaml_spec, namespace
                 )
@@ -155,6 +166,19 @@ class ApplicationOutageScenarioPlugin(AbstractScenarioPlugin):
         return ["application_outages_scenarios"]
 
     @staticmethod
+    def _label_str(item) -> str:
+        """
+        Convert a label key or value loaded from the scenario file to a string.
+
+        Unquoted true/false in the scenario file load as bools; str() would
+        give "True"/"False", which never matches a label.
+
+        :param item: label key or value as loaded by yaml.safe_load
+        :return: the label as a string
+        """
+        return str(item).lower() if isinstance(item, bool) else str(item)
+
+    @staticmethod
     def _build_exclude_expressions(exclude_label) -> list[dict]:
         """
         Build match expressions for NetworkPolicy from exclude_label.
@@ -181,13 +205,17 @@ class ApplicationOutageScenarioPlugin(AbstractScenarioPlugin):
                 return
             if not isinstance(values, list):
                 values = [values]
-            cleaned_values = [str(v).strip() for v in values if str(v).strip()]
+            cleaned_values = [
+                ApplicationOutageScenarioPlugin._label_str(v).strip()
+                for v in values
+                if str(v).strip()
+            ]
             if cleaned_values:
                 expressions.append({"key": key.strip(), "values": cleaned_values})
 
         if isinstance(exclude_label, dict):
             for k, v in exclude_label.items():
-                _append_expr(str(k), v)
+                _append_expr(ApplicationOutageScenarioPlugin._label_str(k), v)
             return expressions
 
         if isinstance(exclude_label, list):

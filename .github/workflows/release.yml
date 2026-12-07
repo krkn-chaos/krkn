@@ -7,10 +7,22 @@ on:
 permissions: read-all
 
 jobs:
+  static-analysis:
+    uses: ./.github/workflows/static-analysis.yml
+
   release:
+    needs: static-analysis
     permissions:
+      # contents: write is required to create the GitHub release and upload
+      # release assets (gh release create/upload). id-token: write is required
+      # for keyless cosign signing and the build-provenance attestation.
+      # attestations: write is required by actions/attest-build-provenance to
+      # persist the attestation; artifact-metadata: write is required to create
+      # the artifact storage record.
       contents: write
       id-token: write
+      attestations: write
+      artifact-metadata: write
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -72,5 +84,35 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Detached signature + signing certificate. The .sig asset suffix is
+          # what the OpenSSF Scorecard Signed-Releases check recognizes.
+          cosign sign-blob --yes \
+            --output-signature sbom.json.sig \
+            --output-certificate sbom.json.pem \
+            sbom.json
+          # Legacy cosign bundle, kept for existing consumers of that format.
           cosign sign-blob --yes --bundle sbom.json.bundle sbom.json
-          gh release upload ${{ github.ref_name }} sbom.json.bundle
+          gh release upload ${{ github.ref_name }} sbom.json.sig sbom.json.pem sbom.json.bundle
+
+      - name: Generate build provenance for the SBOM
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: sbom.json
+
+      - name: Attach provenance to the release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Fetch the attestation's DSSE envelope from GitHub's attestations
+          # API and attach it as an .intoto.jsonl release asset — the format
+          # the OpenSSF Scorecard Signed-Releases provenance probe looks for.
+          DIGEST="sha256:$(sha256sum sbom.json | cut -d' ' -f1)"
+          sleep 5 # give the attestations API a moment to index the entry
+          gh api "repos/krkn-chaos/krkn/attestations/${DIGEST}" \
+            | jq -c '.attestations[].bundle | .dsseEnvelope // .' > sbom.json.intoto.jsonl
+          if [ -s sbom.json.intoto.jsonl ] && ! grep -qx null sbom.json.intoto.jsonl; then
+            gh release upload ${{ github.ref_name }} sbom.json.intoto.jsonl
+          else
+            echo "::warning::No attestation found for ${DIGEST}; skipping provenance asset upload."
+          fi

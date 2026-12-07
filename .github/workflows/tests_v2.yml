@@ -9,10 +9,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Least privilege: tests only check out code and upload workflow artifacts.
+permissions: read-all
+
 jobs:
   tests-v2:
     name: Tests v2 (pytest functional)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Check out code
@@ -23,6 +26,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android "$AGENT_TOOLSDIRECTORY"
           sudo docker image prune -af
           df -h
+
+      - name: Load IFB kernel module
+        run: sudo modprobe ifb numifbs=0
 
       - name: Create KinD cluster
         uses: redhat-chaos/actions/kind@aa421229ca6d4ad13785039d0736611c6439fc3e # main

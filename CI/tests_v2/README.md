@@ -59,14 +59,14 @@ From the repository root:
 pip install -r CI/tests_v2/requirements.txt
 ```
 
-This adds `pytest-rerunfailures`, `pytest-html`, `pytest-timeout`, and `pytest-order` (pytest and coverage come from the main `requirements.txt`).
+This adds `pytest` and its plugins (`pytest-rerunfailures`, `pytest-html`, `pytest-timeout`, `pytest-order`, `pytest-xdist`); coverage comes from the main `requirements.txt`.
 
 ## Dependency Management
 
 Dependencies are split into two files:
 
-- **Root `requirements.txt`** — Kraken runtime (cloud SDKs, Kubernetes client, krkn-lib, pytest, coverage, etc.). Required to run Kraken.
-- **`CI/tests_v2/requirements.txt`** — Test-only pytest plugins (rerunfailures, html, timeout, order, xdist). Not needed by Kraken itself.
+- **Root `requirements.txt`** — Kraken runtime (cloud SDKs, Kubernetes client, krkn-lib, coverage, etc.). Required to run Kraken.
+- **`CI/tests_v2/requirements.txt`** — Test-only pytest and plugins (rerunfailures, html, timeout, order, xdist). Not needed by Kraken itself.
 
 **Rule of thumb:** If Kraken needs it at runtime, add to root. If only the functional tests need it, add to `CI/tests_v2/requirements.txt`.
 
@@ -75,6 +75,22 @@ Running `make -f CI/tests_v2/Makefile setup` (or `make setup` from `CI/tests_v2`
 ## Run tests
 
 All commands below are from the **repository root**.
+
+### Native network scenarios
+
+The native node ingress test runs on a local KinD/Minikube node container and
+observes the injected `netem` rule and its cleanup. The native pod outage and
+shaping tests require OpenShift with an OpenShiftSDN or OVNKubernetes bridge;
+they skip on other clusters. Both use the existing ephemeral namespace and
+network target fixtures:
+
+```bash
+pytest CI/tests_v2/scenarios/native_ingress_node/ -v
+pytest CI/tests_v2/scenarios/native_pod_network/ -v
+```
+
+These tests inject real network faults. The pod tests observe traffic loss or
+latency from a peer pod and verify connectivity after cleanup.
 
 ### Basic run (with retries and HTML report)
 

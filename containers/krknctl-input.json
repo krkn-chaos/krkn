@@ -168,8 +168,9 @@
     "short_description": "Cluster alerts path file (in container)",
     "description": "Allows to specify a different alert file path",
     "variable": "ALERTS_PATH",
-    "type": "string",
+    "type": "file",
     "default": "config/alerts.yaml",
+    "mount_path": "/home/krkn/alerts.yaml",
     "required": "false",
     "group": "prometheus"
   },
@@ -208,8 +209,9 @@
     "short_description": "Cluster metrics path file (in container)",
     "description": "Allows to specify a different metrics file path",
     "variable": "METRICS_PATH",
-    "type": "string",
+    "type": "file",
     "default": "config/metrics-aggregated.yaml",
+    "mount_path": "/home/krkn/metrics-aggregated.yaml",
     "required": "false",
     "group": "prometheus"
   },
@@ -721,6 +723,7 @@
     "short_description": "KubeVirt namespace to check",
     "description": "KubeVirt namespace to check the health of",
     "variable": "KUBE_VIRT_NAMESPACE",
+    "cluster_object": "namespace_name",
     "type": "string",
     "default": "",
     "required": "false",
@@ -731,6 +734,8 @@
     "short_description": "KubeVirt regex names to watch",
     "description": "KubeVirt regex names to check VMs",
     "variable": "KUBE_VIRT_NAME",
+    "cluster_object": "vmi_name",
+    "cluster_object_namespace_variable": "KUBE_VIRT_NAMESPACE",
     "type": "string",
     "default": "",
     "required": "false",
@@ -761,6 +766,7 @@
     "short_description": "KubeVirt node to ssh from",
     "description": "KubeVirt backup node to SSH into when checking VMI IP address status",
     "variable": "KUBE_VIRT_SSH_NODE",
+    "cluster_object": "node_name",
     "type": "string",
     "default": "",
     "required": "false",
@@ -781,6 +787,7 @@
     "short_description": "KubeVirt node to filter vms on",
     "description": "Only track VMs in KubeVirt on given node name",
     "variable": "KUBE_VIRT_NODE_NAME",
+    "cluster_object": "node_name",
     "type": "string",
     "default": "",
     "required": "false",
@@ -844,6 +851,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "command",
     "group": "triggers"
   },
   {
@@ -854,6 +862,7 @@
     "type": "number",
     "default": "0",
     "required": "false",
+    "trigger_type": "command",
     "group": "triggers"
   },
   {
@@ -908,6 +917,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -918,6 +928,7 @@
     "type": "string",
     "default": "GET",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -928,6 +939,7 @@
     "type": "number",
     "default": "200",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -939,6 +951,7 @@
     "default": "",
     "required": "false",
     "secret": "true",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -949,6 +962,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "http",
     "group": "triggers"
   },
   {
@@ -959,6 +973,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -969,6 +984,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -979,6 +995,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -989,6 +1006,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -999,6 +1017,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "k8s",
     "group": "triggers"
   },
   {
@@ -1009,6 +1028,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "prometheus",
     "group": "triggers"
   },
   {
@@ -1019,6 +1039,7 @@
     "type": "string",
     "default": "",
     "required": "false",
+    "trigger_type": "prometheus",
     "group": "triggers"
   },
   {
@@ -1030,6 +1051,7 @@
     "default": "",
     "required": "false",
     "secret": "true",
+    "trigger_type": "prometheus",
     "group": "triggers"
   }
 ]
