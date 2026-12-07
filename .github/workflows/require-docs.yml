@@ -9,6 +9,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Least privilege: reads the PR body from the event payload and queries the
+# (public) website repo for merged docs PRs.
+permissions: read-all
+
 jobs:
   check-docs:
     name: Check Documentation Update

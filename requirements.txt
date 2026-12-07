@@ -24,10 +24,10 @@ krkn-lib==7.0.5
 numpy==1.26.4
 pandas==2.2.0
 openshift-client==1.0.21
-paramiko>=3.5.1  # Fixes GHSA-r374-rxx8-8654
+paramiko>=3.5.1  # LGPL-2.1 — unmodified library use, Apache-2.0 compatible; see THIRD-PARTY-NOTICES.md. Fixes GHSA-r374-rxx8-8654
 pyVmomi==8.0.2.0.1
 pyfiglet==1.0.2
-python-ipmi==0.5.4
+python-ipmi==0.5.4  # LGPL-2.1-or-later — unmodified library use, Apache-2.0 compatible; see THIRD-PARTY-NOTICES.md
 python-openstackclient==6.5.0
 requests>=2.32.4  # Fixes GHSA-9hjg-9r4m-mvj7, GHSA-9wx4-h78v-vm56, GHSA-gc5v-m9x4-r6x2
 # requests-unixsocket removed - docker 7.0+ handles Unix sockets natively
