@@ -117,6 +117,21 @@ class TestPreviewTargets(DryRunTestCase):
         self.assertEqual(preview["targets"], [("a", "staging")])
         kubecli.delete_pod.assert_not_called()
 
+    def test_repeated_node_names_do_not_duplicate_targets(self):
+        kubecli = MagicMock(spec=KrknKubernetes)
+        kubecli.select_pods_by_name_pattern_and_namespace_pattern.return_value = [
+            ("a", "staging"), ("b", "staging"),
+        ]
+        path = self.scenario_file({
+            "namespace_pattern": "^staging$", "name_pattern": ".*",
+            "node_names": ["worker-1", "worker-1"], "kill": 3,
+        })
+        preview = PodDisruptionScenarioPlugin().preview_targets(path, kubecli)[0]
+        self.assertEqual(preview["targets"], [("a", "staging"), ("b", "staging")])
+        self.assertEqual(preview["count"], 2)
+        self.assertIn("real run would fail", preview["issues"][0])
+        kubecli.select_pods_by_name_pattern_and_namespace_pattern.assert_called_once()
+
     def test_invalid_regex_raises_value_error(self):
         path = self.scenario_file({"namespace_pattern": "^(staging$", "name_pattern": ".*"})
         with self.assertRaisesRegex(ValueError, "invalid regex in namespace_pattern"):

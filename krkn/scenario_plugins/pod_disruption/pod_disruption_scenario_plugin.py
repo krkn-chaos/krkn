@@ -178,6 +178,8 @@ class PodDisruptionScenarioPlugin(AbstractScenarioPlugin):
         
         # If specific node names are provided, make multiple calls with field selector
         if node_names:
+            # A node listed twice would return its pods twice.
+            node_names = list(dict.fromkeys(node_names))
             logging.debug(f"Targeting pods on {len(node_names)} specific nodes")
             all_pods = []
             for node_name in node_names:
