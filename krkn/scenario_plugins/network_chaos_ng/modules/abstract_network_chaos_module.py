@@ -63,7 +63,7 @@ class AbstractNetworkChaosModule(abc.ABC):
         else:
             if not config.target:
                 raise Exception(
-                    f"node scenario {config.id} requires a node name in 'target' "
+                    f"node network scenario {config.id} requires a node name in 'target' "
                     f"or a 'label_selector' to select nodes, aborting"
                 )
             ready_nodes = self.kubecli.get_lib_kubernetes().list_ready_nodes()
@@ -74,7 +74,9 @@ class AbstractNetworkChaosModule(abc.ABC):
 
     def get_pod_targets(self, config: BaseNetworkChaosConfig):
         if not config.namespace:
-            raise Exception(f"pod scenario {config.id}: namespace not specified, aborting")
+            raise Exception(
+                f"pod network scenario {config.id}: namespace not specified, aborting"
+            )
         if self.base_network_config.label_selector:
             return self.kubecli.get_lib_kubernetes().list_pods(
                 config.namespace, config.label_selector
@@ -82,7 +84,7 @@ class AbstractNetworkChaosModule(abc.ABC):
         else:
             if not config.target:
                 raise Exception(
-                    f"pod scenario {config.id} requires a pod name in 'target' "
+                    f"pod network scenario {config.id} requires a pod name in 'target' "
                     f"or a 'label_selector' to select pods, aborting"
                 )
             if not self.kubecli.get_lib_kubernetes().check_if_pod_exists(

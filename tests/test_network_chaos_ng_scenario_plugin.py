@@ -228,5 +228,33 @@ class TestNetworkChaosConfigValidation(unittest.TestCase):
             "pod_network_filter: no target specified", str(context.exception)
         )
 
+    def test_run_validates_all_entries_before_running_any(self):
+        import os
+        import tempfile
+
+        import yaml
+
+        entries = [
+            self._base_config(),
+            self._base_config(target="", label_selector=""),
+        ]
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            yaml.safe_dump(entries, f)
+            path = f.name
+        try:
+            with patch.object(
+                NetworkChaosNgScenarioPlugin, "run_serial"
+            ) as mock_serial, patch.object(
+                NetworkChaosNgScenarioPlugin, "run_parallel"
+            ) as mock_parallel:
+                rc = NetworkChaosNgScenarioPlugin().run(
+                    "uuid", path, MagicMock(), MagicMock()
+                )
+        finally:
+            os.unlink(path)
+        self.assertEqual(rc, 1)
+        mock_serial.assert_not_called()
+        mock_parallel.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

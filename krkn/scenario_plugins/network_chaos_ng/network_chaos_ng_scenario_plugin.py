@@ -49,10 +49,13 @@ class NetworkChaosNgScenarioPlugin(AbstractScenarioPlugin):
                         "network chaos scenario config must be a list of objects"
                     )
                     return 1
-                for config in scenario_config:
-                    network_chaos = NetworkChaosFactory.get_instance(
-                        config, lib_telemetry
-                    )
+                # build (and thereby validate) every entry before running any,
+                # so a bad later entry fails before any chaos is injected
+                modules = [
+                    NetworkChaosFactory.get_instance(config, lib_telemetry)
+                    for config in scenario_config
+                ]
+                for network_chaos in modules:
                     network_chaos_type, network_chaos_config = (
                         network_chaos.get_config()
                     )
