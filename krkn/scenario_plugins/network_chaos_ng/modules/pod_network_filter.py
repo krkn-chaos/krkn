@@ -36,12 +36,14 @@ from krkn.scenario_plugins.network_chaos_ng.modules.utils import (
 )
 from krkn.scenario_plugins.network_chaos_ng.modules.utils_network_filter import (
     apply_network_rules,
-    clean_network_rules_namespaced,
+    delete_network_rules_namespaced,
     generate_namespaced_rules,
+    netns_id_cmd,
     nsenter_net_spec,
+    parse_netns_id,
 )
 
-_RC_MARKER = "__KRKN_RC="
+RC_MARKER = "__KRKN_RC="
 
 
 class PodNetworkFilterModule(AbstractNetworkChaosModule):
@@ -72,59 +74,99 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
                     f"impossible to retrieve infos for pod {self.config.target} namespace {self.config.namespace}"
                 )
 
-            container_ids, interfaces = setup_network_chaos_ng_scenario(
-                self.config,
-                pod_info.nodeName,
-                pod_name,
-                container_name,
-                self.kubecli.get_lib_kubernetes(),
-                target,
-                parallel,
-                False,
-            )
+            try:
+                self._run_filter(
+                    target, pod_info, pod_name, container_name, parallel
+                )
+            finally:
+                # the privileged helper pod never outlives the run, whatever
+                # the outcome (early failure, partial apply, failed cleanup,
+                # no interface found, ...)
+                self._delete_helper_quietly(pod_name, parallel)
 
-            if len(self.config.interfaces) == 0:
-                if len(interfaces) == 0:
-                    log_error(
-                        "no network interface found in pod, impossible to execute the network filter scenario",
-                        parallel,
-                        pod_name,
-                    )
-                    return
-                log_info(
-                    f"detected network interfaces: {','.join(interfaces)}",
+        except Exception as e:
+            if error_queue is None:
+                raise e
+            else:
+                error_queue.put(str(e))
+
+    def _run_filter(
+        self,
+        target: str,
+        pod_info,
+        pod_name: str,
+        container_name: str,
+        parallel: bool,
+    ):
+        container_ids, interfaces = setup_network_chaos_ng_scenario(
+            self.config,
+            pod_info.nodeName,
+            pod_name,
+            container_name,
+            self.kubecli.get_lib_kubernetes(),
+            target,
+            parallel,
+            False,
+        )
+
+        if len(self.config.interfaces) == 0:
+            if len(interfaces) == 0:
+                log_error(
+                    "no network interface found in pod, impossible to execute the network filter scenario",
                     parallel,
                     pod_name,
                 )
-            else:
-                interfaces = self.config.interfaces
+                return
+            log_info(
+                f"detected network interfaces: {','.join(interfaces)}",
+                parallel,
+                pod_name,
+            )
+        else:
+            interfaces = self.config.interfaces
 
-            container_ids = self.kubecli.get_lib_kubernetes().get_container_ids(
-                target, self.config.namespace
+        container_ids = self.kubecli.get_lib_kubernetes().get_container_ids(
+            target, self.config.namespace
+        )
+
+        if len(container_ids) == 0:
+            raise Exception(
+                f"impossible to resolve container id for pod {target} namespace {self.config.namespace}"
             )
 
-            if len(container_ids) == 0:
-                raise Exception(
-                    f"impossible to resolve container id for pod {target} namespace {self.config.namespace}"
-                )
+        log_info(f"targeting container {container_ids[0]}", parallel, pod_name)
 
-            log_info(f"targeting container {container_ids[0]}", parallel, pod_name)
-
-            pids = self._resolve_target_pids(
-                target, container_ids[0], pod_name, container_name, parallel,
-                pod_ip=pod_info.podIP,
-            )
-            if pids is None:
-                raise Exception(
-                    f"target pod {target} namespace {self.config.namespace} "
-                    f"does not exist anymore"
-                )
-
-            # DROP rules already present in the namespace: not ours to flag
-            baseline_rules = self._list_drop_rules(
-                pids[0], pod_name, container_name
+        pids = self._resolve_target_pids(
+            target, container_ids[0], pod_name, container_name, parallel,
+            pod_ip=pod_info.podIP,
+        )
+        if pids is None:
+            raise Exception(
+                f"target pod {target} namespace {self.config.namespace} "
+                f"does not exist anymore"
             )
 
+        # identity of what is being filtered: the network namespace(s) and
+        # the pod instance. Cleanup acts only on these, never on a pod that
+        # was recreated with the same name during the chaos window.
+        apply_ids = self._netns_ids(pids, pod_name, container_name)
+        if not all(apply_ids):
+            raise Exception(
+                f"impossible to read the network namespace identity of pod "
+                f"{target} namespace {self.config.namespace}, refusing to "
+                f"apply rules that could not be safely removed"
+            )
+        apply_netns_ids = set(apply_ids)
+        pod_identity = (pod_info.creation_timestamp, pod_info.nodeName)
+
+        # DROP rules already present in the namespace: not ours to flag
+        baseline_rules = self._list_drop_rules(pids[0], pod_name, container_name)
+
+        # from the first rule insertion on, cleanup ALWAYS runs: a rule
+        # that failed halfway through the list must not leave the earlier
+        # ones behind
+        run_error: Optional[BaseException] = None
+        try:
             input_rules, output_rules = generate_namespaced_rules(
                 interfaces, self.config, pids
             )
@@ -146,78 +188,94 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
             )
 
             time.sleep(self.config.test_duration)
+        except BaseException as e:
+            run_error = e
 
-            log_info("removing iptables rules", parallel, pod_name)
-
-            try:
-                self._cleanup_and_verify(
-                    target,
-                    container_ids[0],
-                    pids,
-                    baseline_rules,
-                    input_rules,
-                    output_rules,
-                    pod_name,
-                    container_name,
-                    pod_info.podIP,
-                    parallel,
-                )
-            except Exception:
-                # never leave the privileged helper behind, whatever the
-                # cleanup outcome; the original failure is re-raised
-                self._delete_helper_quietly(pod_name, parallel)
-                raise
-
-            self.kubecli.get_lib_kubernetes().delete_pod(
-                pod_name, self.config.namespace
+        log_info("removing iptables rules", parallel, pod_name)
+        try:
+            self._cleanup_and_verify(
+                target,
+                container_ids[0],
+                pids,
+                apply_netns_ids,
+                pod_identity,
+                baseline_rules,
+                interfaces,
+                pod_name,
+                container_name,
+                pod_info.podIP,
+                parallel,
             )
-
-        except Exception as e:
-            if error_queue is None:
-                raise e
-            else:
-                error_queue.put(str(e))
+        except Exception as cleanup_error:
+            if run_error is not None:
+                raise Exception(
+                    f"{run_error}; additionally the cleanup failed: {cleanup_error}"
+                ) from run_error
+            raise
+        if run_error is not None:
+            raise run_error
 
     def _cleanup_and_verify(
         self,
         target: str,
         apply_container_id: str,
         pids: list[str],
+        apply_netns_ids: set[str],
+        pod_identity: tuple,
         baseline_rules: list[str],
-        input_rules: list[str],
-        output_rules: list[str],
+        interfaces: list[str],
         pod_name: str,
         container_name: str,
         pod_ip: str,
         parallel: bool,
     ):
+        kubecli = self.kubecli.get_lib_kubernetes()
+
+        # a pod recreated with the same name (e.g. StatefulSet) is another
+        # network namespace that krkn never touched: the original is gone
+        current_info = kubecli.get_pod_info(target, self.config.namespace)
+        if current_info is None or (
+            current_info.creation_timestamp,
+            current_info.nodeName,
+        ) != pod_identity:
+            self._log_target_gone(target, pod_name, parallel)
+            return
+
         # the target container may have restarted during the chaos window
         # with a new container id; re-resolve it (and the PIDs) so cleanup
         # reaches the surviving network namespace instead of dead PIDs
         cleanup_container_id = apply_container_id
         try:
-            current_ids = self.kubecli.get_lib_kubernetes().get_container_ids(
-                target, self.config.namespace
-            )
+            current_ids = kubecli.get_container_ids(target, self.config.namespace)
             if current_ids:
                 cleanup_container_id = current_ids[0]
-        except Exception:
-            pass
+        except Exception as e:
+            log_error(
+                f"failed to re-read container ids of {target}, "
+                f"using apply-time id {apply_container_id}: {e}",
+                parallel,
+                pod_name,
+            )
 
         cleanup_pids = self._resolve_target_pids(
             target, cleanup_container_id, pod_name, container_name, parallel,
             pod_ip=pod_ip,
         )
         if cleanup_pids is None:
-            # pod confirmed gone: its network namespace was destroyed with
-            # it, so the rules are gone too
-            log_info(
-                f"target pod {target} no longer exists, "
-                f"its network namespace (and the applied rules) is gone",
-                parallel,
-                pod_name,
-            )
+            self._log_target_gone(target, pod_name, parallel)
             return
+
+        # keep only handles that still point at the namespace we filtered
+        cleanup_ids = self._netns_ids(cleanup_pids, pod_name, container_name)
+        cleanup_pids = [
+            h
+            for h, ns_id in zip(cleanup_pids, cleanup_ids)
+            if ns_id in apply_netns_ids
+        ]
+        if not cleanup_pids:
+            self._log_target_gone(target, pod_name, parallel)
+            return
+
         if cleanup_pids != pids:
             log_info(
                 f"target container restarted during the chaos window, "
@@ -226,10 +284,10 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
                 parallel,
                 pod_name,
             )
-        clean_network_rules_namespaced(
-            self.kubecli.get_lib_kubernetes(),
-            input_rules,
-            output_rules,
+        delete_network_rules_namespaced(
+            kubecli,
+            interfaces,
+            self.config,
             pod_name,
             self.config.namespace,
             cleanup_pids,
@@ -240,11 +298,43 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
             baseline_rules,
         )
 
+    def _log_target_gone(self, target: str, pod_name: str, parallel: bool):
+        # the filtered network namespace was destroyed with its pod, so the
+        # applied rules are gone too
+        log_info(
+            f"the filtered instance of pod {target} no longer exists, "
+            f"its network namespace (and the applied rules) is gone",
+            parallel,
+            pod_name,
+        )
+
+    def _netns_ids(
+        self, handles: list[str], pod_name: str, container_name: str
+    ) -> list[str]:
+        """
+        Returns the network namespace identity (`net:[inode]`) behind every
+        handle (PID or `netnspath:` marker), in order. An unreadable
+        identity is an empty string.
+        """
+        kubecli = self.kubecli.get_lib_kubernetes()
+        ids = []
+        for handle in handles:
+            out = kubecli.exec_cmd_in_pod(
+                [netns_id_cmd(handle)],
+                pod_name,
+                self.config.namespace,
+                container_name,
+            )
+            ids.append(parse_netns_id(out))
+        return ids
+
     def _delete_helper_quietly(self, pod_name: str, parallel: bool):
         try:
-            self.kubecli.get_lib_kubernetes().delete_pod(
-                pod_name, self.config.namespace
-            )
+            kubecli = self.kubecli.get_lib_kubernetes()
+            # the deployment itself may be what failed: nothing to delete
+            if not kubecli.check_if_pod_exists(pod_name, self.config.namespace):
+                return
+            kubecli.delete_pod(pod_name, self.config.namespace)
         except Exception as e:
             log_error(
                 f"failed to delete helper pod {pod_name}: {e}", parallel, pod_name
@@ -348,8 +438,15 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
         """
         if not pod_ip:
             return []
+        # the host netns can itself be bind-mounted under /var/run/netns
+        # (observed on OpenShift): a hostNetwork pod's IP is the node IP and
+        # would match it, so it is excluded by inode, never matched by IP
         cmd = (
+            'host=$(stat -L -c %i /proc/1/ns/net 2>/dev/null); '
+            '[ -n "$host" ] || exit 0; '
             'for n in /proc/1/root/var/run/netns/*; do '
+            'i=$(stat -L -c %i "$n" 2>/dev/null); '
+            '[ -n "$i" ] && [ "$i" != "$host" ] || continue; '
             f'nsenter --net=$n ip addr 2>/dev/null | grep -qF " {pod_ip}/" '
             '&& echo netnspath:$n && break; done'
         )
@@ -373,7 +470,7 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
         """
         cmd = (
             f"out=$(nsenter {nsenter_net_spec(handle)} -- iptables-save 2>&1); "
-            f"rc=$?; echo {_RC_MARKER}$rc; "
+            f"rc=$?; echo {RC_MARKER}$rc; "
             "if [ $rc -eq 0 ]; then "
             "echo \"$out\" | grep -E '^-A (INPUT|OUTPUT).*DROP'; "
             "else echo \"$out\"; fi; true"
@@ -382,7 +479,7 @@ class PodNetworkFilterModule(AbstractNetworkChaosModule):
             [cmd], pod_name, self.config.namespace, container_name
         )
         lines = (result or "").splitlines()
-        if not lines or lines[0].strip() != f"{_RC_MARKER}0":
+        if not lines or lines[0].strip() != f"{RC_MARKER}0":
             raise Exception(
                 f"impossible to inspect iptables rules via "
                 f"'nsenter {nsenter_net_spec(handle)}': "
