@@ -76,6 +76,45 @@ jobs:
           image_ref="${IMAGE_REPOSITORY}@${IMAGE_DIGEST}"
           cosign public-key --key env://COSIGN_PRIVATE_KEY > "$RUNNER_TEMP/cosign.pub"
 
+          has_platform_sbom() {
+            local verified_payloads="$1"
+            local expected_platform="$2"
+            jq --exit-status --slurp --arg platform "$expected_platform" '
+              [ .[] | if type == "array" then .[] else . end ]
+              | any(.[];
+                  (if (.payload? | type) == "string" then
+                     (.payload | @base64d | fromjson)
+                   else . end) as $statement
+                  | any(($statement.predicate.metadata.properties // [])[];
+                      .name == "image.platform" and .value == $platform)
+                )
+            ' "$verified_payloads" > /dev/null
+          }
+
+          # Check that a matching platform is accepted even when a verified
+          # attestation for the other architecture is present, and that the
+          # wrong-only case is rejected. Cosign verifies every matching
+          # attestation before this filter inspects their predicates.
+          platform_fixture="$RUNNER_TEMP/platform-attestation-fixture.json"
+          jq -n --arg amd64 linux/amd64 --arg arm64 linux/arm64 '
+            [
+              {_type: "https://in-toto.io/Statement/v0.1", predicateType: "https://cyclonedx.org/bom", predicate: {metadata: {properties: [{name: "image.platform", value: $amd64}]}}},
+              {_type: "https://in-toto.io/Statement/v0.1", predicateType: "https://cyclonedx.org/bom", predicate: {metadata: {properties: [{name: "image.platform", value: $arm64}]}}}
+            ]
+          ' > "$platform_fixture"
+          has_platform_sbom "$platform_fixture" linux/amd64
+          has_platform_sbom "$platform_fixture" linux/arm64
+          jq '.[0]' "$platform_fixture" > "${platform_fixture}.amd64-only"
+          if has_platform_sbom "${platform_fixture}.amd64-only" linux/arm64; then
+            echo "error: platform filter accepted an amd64-only fixture for arm64" >&2
+            exit 1
+          fi
+          jq '.[1]' "$platform_fixture" > "${platform_fixture}.arm64-only"
+          if has_platform_sbom "${platform_fixture}.arm64-only" linux/amd64; then
+            echo "error: platform filter accepted an arm64-only fixture for amd64" >&2
+            exit 1
+          fi
+
           for platform in linux/amd64 linux/arm64; do
             platform_id=${platform//\//-}
             predicate="$RUNNER_TEMP/sbom-${platform_id}.json"
@@ -96,25 +135,16 @@ jobs:
               --type cyclonedx \
               --predicate "$predicate" \
               "$image_ref"
-            policy="$RUNNER_TEMP/verify-${platform_id}.rego"
-            cat > "$policy" <<REGO
-          package signature
-
-          default allow = false
-
-          allow {
-            some i
-            property := input.predicate.metadata.properties[i]
-            property.name == "image.platform"
-            property.value == "$platform"
-          }
-          REGO
+            verified_payloads="$RUNNER_TEMP/verified-${platform_id}.json"
             DOCKER_CONFIG="$HOME/.docker" cosign verify-attestation \
               --insecure-ignore-tlog=true \
               --key "$RUNNER_TEMP/cosign.pub" \
               --type cyclonedx \
-              --policy "$policy" \
-              "$image_ref" > /dev/null
+              "$image_ref" > "$verified_payloads"
+            if ! has_platform_sbom "$verified_payloads" "$platform"; then
+              echo "error: no verified CycloneDX attestation has image.platform=${platform} for ${image_ref}" >&2
+              exit 1
+            fi
             echo "Attested and verified CycloneDX SBOM for ${image_ref} (${platform})" \
               >> "$GITHUB_STEP_SUMMARY"
             echo "Consumer verification must select this platform via CycloneDX metadata property `image.platform=${platform}`." \
