@@ -38,12 +38,18 @@ def get_node(label_selector, instance_kill_count, kubecli: KrknKubernetes):
     nodes = []
     for label_selector in label_selector_list:
         nodes.extend(kubecli.list_killable_nodes(label_selector))
+    nodes = list(dict.fromkeys(nodes))
     if not nodes:
         raise Exception("Ready nodes with the provided label selector do not exist")
     logging.info(
         "Ready nodes with the label selector %s: %s" % (label_selector_list, nodes)
     )
     number_of_nodes = len(nodes)
+    if instance_kill_count > number_of_nodes:
+        raise ValueError(
+            "Requested %s nodes, but only %s unique ready nodes match the label selector"
+            % (instance_kill_count, number_of_nodes)
+        )
     if instance_kill_count == number_of_nodes or instance_kill_count == 0:
         return nodes
     nodes_to_return = []
