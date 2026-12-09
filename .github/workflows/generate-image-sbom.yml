@@ -100,14 +100,11 @@ jobs:
             cat > "$policy" <<REGO
           package signature
 
-          allow[msg] {
-            not platform_matches
-            msg := sprintf("attestation is missing image.platform=%s", ["$platform"])
-          }
+          default allow = false
 
-          platform_matches {
+          allow {
             some i
-            property := input.metadata.properties[i]
+            property := input.predicate.metadata.properties[i]
             property.name == "image.platform"
             property.value == "$platform"
           }
