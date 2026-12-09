@@ -1,15 +1,15 @@
 # Krkn Security Self-Assessment
 
-This document follows the [CNCF TAG Security self-assessment guide](https://tag-security.cncf.io/community/assessments/guide/self-assessment/). It describes Krkn's security model and development practices using the project `main` branch as of 3 December 2026. The document is being prepared in the incubation branch. It is a project self-assessment, not an independent audit or an attestation of an individual deployment.
+This document follows the [CNCF TAG Security self-assessment guide](https://tag-security.cncf.io/community/assessments/guide/self-assessment/). It describes Krkn's security model and development practices using the project `main` branch as of 9 December 2026. The document is being prepared in the incubation branch. It is a project self-assessment, not an independent audit or an attestation of an individual deployment.
 
 | Metadata | Value |
 | --- | --- |
 | Assessment stage | Complete (initial project self-assessment; maintained as practices evolve) |
 | Software | [krkn-chaos/krkn](https://github.com/krkn-chaos/krkn) |
-| Version assessed | `2f5a4722908f3d76e8c26a3480ce65a99b5b11ee` (`main`, 26 November 2026) |
+| Version assessed | `39fb4ad0d37bfa7bac6e3842f05cdddf25654faf` (`main`, 9 December 2026) |
 | Security provider | No. Krkn tests the resilience of a target environment by injecting faults; it does not enforce a security boundary for that environment. |
 | Languages | Python, with shell scripts, container build instructions, and Kubernetes manifests |
-| SBOM | The [release workflow](.github/workflows/release.yml) generates and attaches `sbom.json` to tagged GitHub releases; see [releases](https://github.com/krkn-chaos/krkn/releases). This is a repository SBOM, not evidence of a complete image SBOM. |
+| SBOM | The [release workflow](.github/workflows/release.yml) generates and attaches a repository SBOM to tagged GitHub releases. The [image SBOM workflow](.github/workflows/generate-image-sbom.yml), called after image builds and remediation, generates CycloneDX SBOM attestations for `linux/amd64` and `linux/arm64` and verifies them against the published image index digest. See [releases](https://github.com/krkn-chaos/krkn/releases), the [image build workflow](.github/workflows/docker-image.yml), and the [remediation workflow](.github/workflows/patch-base-image.yml). |
 
 ## Security links
 
@@ -85,8 +85,8 @@ This document provides an initial understanding of Krkn's security model, existi
 ### Security-relevant configuration
 
 - **Status server:** `publish_kraken_status`, `signal_address`, and `port` control the HTTP run-control endpoint. Deploy it on a trusted interface and network, or disable it when unnecessary. The example enables it on all interfaces.
-- **TLS verification:** the example sets `elastic.verify_certs: False`; health checks also allow `verify_url: false`. Operators should enable certificate verification for endpoints carrying credentials or sensitive telemetry. See [config/config.yaml](config/config.yaml), [run_kraken.py](run_kraken.py), and [HealthChecker.py](krkn/utils/HealthChecker.py).
-- **SSH:** the container entrypoint copies an optional private key into its home directory with mode `0600`. Its generated SSH configuration disables host-key checking for outbound connections; this should be reviewed before using SSH scenarios across a network. See [containers/setup-ssh.sh](containers/setup-ssh.sh).
+- **TLS verification:** the example sets `elastic.verify_certs: False`; health checks also allow `verify_url: false`. These settings remain configurable because staging environments may use self-signed certificates or private PKI. Where the endpoint certificate can be validated, operators should configure the appropriate trust and enable verification, especially for endpoints carrying credentials or sensitive telemetry. See [config/config.yaml](config/config.yaml), [run_kraken.py](run_kraken.py), and [HealthChecker.py](krkn/utils/HealthChecker.py).
+- **SSH:** the container entrypoint copies an optional private key into its home directory with mode `0600`. Outbound SSH deliberately disables host-key checking and ignores `known_hosts` so scenarios can connect to operator-selected test targets, including environments with ephemeral or unprovisioned host keys. Krkn leaves target host identity to the test environment's scope. See [containers/setup-ssh.sh](containers/setup-ssh.sh).
 - **Container identity:** the built image switches to user `krkn` (UID 1001). Scenario workloads and deployment-level security contexts require separate review. See [containers/Dockerfile.template](containers/Dockerfile.template).
 - **Monitoring and telemetry:** Prometheus, Elasticsearch, health checks, and telemetry are configurable and optional. Operators should assess endpoint trust, credentials, and data export before enabling them. See [config/config.yaml](config/config.yaml).
 
@@ -132,9 +132,9 @@ The documented path is private receipt by the maintainers, review by at least tw
 
 Krkn intentionally has substantial authority in a test environment. Operators should scope service accounts and cloud credentials to the selected scenarios, control who can supply scenario files or write rollback artifacts, and preserve an independent recovery route. The supplied namespace Role offers a narrower option for compatible scenarios; cluster-wide experiments require broader permissions.
 
-The run-control endpoint is intended for a trusted network, and operators can disable it when unused. TLS certificate verification for Elasticsearch and SSH host-key checking are configurable or deployment-sensitive areas that merit review before connecting to external systems. The example settings and container SSH setup are documented in [config/config.yaml](config/config.yaml), [server.py](server.py), and [containers/setup-ssh.sh](containers/setup-ssh.sh).
+The run-control endpoint is intended for a trusted network, and operators can disable it when unused. TLS certificate verification and SSH host-key checking remain configurable so scenarios can run against staging targets that use private PKI, self-signed certificates, or ephemeral host keys. Operators can enable verification when the target environment supports it; Krkn does not require publicly trusted certificates or provisioned host keys as a prerequisite for testing. The example settings and container SSH setup are documented in [config/config.yaml](config/config.yaml), [server.py](server.py), and [containers/setup-ssh.sh](containers/setup-ssh.sh).
 
-Scenario input validation remains an area for hardening. In particular, the [native pod-network-outage plugin](krkn/scenario_plugins/native/pod_network_outage/pod_network_outage_plugin.py) uses `eval` for a direction-selected parameter; explicit attribute lookup and validation would reduce reliance on trusted input. Generated rollback modules likewise need a protected directory because they execute with Krkn's permissions.
+The [native pod-network-outage plugin](krkn/scenario_plugins/native/pod_network_outage/pod_network_outage_plugin.py) resolves ingress and egress parameters through an explicit lookup and rejects unsupported directions, replacing the former `eval` path ([PR #1738](https://github.com/krkn-chaos/krkn/pull/1738)). Scenario rollback handlers run in the Krkn process with its existing permissions so they can reverse changes made by the scenario. This is an intentional part of Krkn's recovery model, not a separate privilege escalation; the process needs the permissions required by the selected scenarios and target environment.
 
 The build and release process now includes vulnerability scanning, candidate testing, and signature verification. Continued work includes pinning remaining moving upstream references in the [container build](containers/Dockerfile.template) and validating repository protection settings alongside the documented review process.
 
