@@ -337,7 +337,7 @@ jobs:
     # This release-time rebuild signs the krkn-hub scenario images it pushes;
     # the COSIGN_* inputs are consumed by the action (redhat-chaos/actions#34).
     - name: Rebuild krkn-hub
-      uses: redhat-chaos/actions/krkn-hub@6cbe8b591fcf07da858238c51090f843a5e3c8c3 # main
+      uses: redhat-chaos/actions/krkn-hub@6cbe8b591fcf07da858238c51090f843a5e3c8c3 # redhat-chaos/actions#37 merge commit
       with:
         QUAY_USER: ${{ secrets.QUAY_USERNAME }}
         QUAY_TOKEN: ${{ secrets.QUAY_PASSWORD }}
