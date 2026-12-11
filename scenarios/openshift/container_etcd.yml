@@ -3,7 +3,7 @@ scenarios:
   namespace: "openshift-etcd"
   label_selector: "k8s-app=etcd"
   container_name: "etcd"
-  action: 1
+  action: 15
   count: 1
   expected_recovery_time: 120
   exclude_label: ""

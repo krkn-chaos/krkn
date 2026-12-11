@@ -87,10 +87,12 @@ class ContainerScenarioPlugin(AbstractScenarioPlugin):
         label_selector = get_yaml_item_value(cont_scenario, "label_selector", None)
         pod_names = get_yaml_item_value(cont_scenario, "pod_names", [])
         container_name = get_yaml_item_value(cont_scenario, "container_name", "")
-        kill_action = get_yaml_item_value(cont_scenario, "action", 1)
+        # 15 (SIGTERM) keeps what `kill 1` did before action became a signal
+        kill_action = get_yaml_item_value(cont_scenario, "action", 15)
         kill_count = get_yaml_item_value(cont_scenario, "count", 1)
         exclude_label = get_yaml_item_value(cont_scenario, "exclude_label", "")
-        if not isinstance(kill_action, int):
+        # bool is a subclass of int: reject YAML true/false explicitly
+        if not isinstance(kill_action, int) or isinstance(kill_action, bool):
             logging.error(
                 "Please make sure the action parameter defined in the "
                 "config is an integer"
@@ -99,7 +101,8 @@ class ContainerScenarioPlugin(AbstractScenarioPlugin):
         if (kill_action < 1) or (kill_action > 15):
             logging.error("Only 1-15 kill signals are supported.")
             raise RuntimeError()
-        kill_action = "kill " + str(kill_action)
+        # signal the container's main process; "kill N" would signal PID N
+        kill_action = f"kill -{kill_action} 1"
         if type(pod_names) != list:
             logging.error("Please make sure your pod_names are in a list format")
             # removed_exit
@@ -216,8 +219,8 @@ class ContainerScenarioPlugin(AbstractScenarioPlugin):
         i = 0
         while i < 5:
             logging.info(
-                "Killing container %s in pod %s (ns %s)"
-                % (str(container_name), str(podname), str(namespace))
+                "Killing container %s in pod %s (ns %s) with signal %s"
+                % (str(container_name), str(podname), str(namespace), kill_action.split()[1].lstrip("-"))
             )
             response = kubecli.exec_cmd_in_pod(
                 kill_action, podname, namespace, container_name
