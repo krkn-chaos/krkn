@@ -401,10 +401,8 @@ class TestNodeActionsScenarioPlugin(unittest.TestCase):
         mock_scenario_object.affected_nodes_status = AffectedNodeStatus()
         mock_scenario_object.affected_nodes_status.affected_nodes = []
 
-        mock_common_funcs.get_node.side_effect = [
-            ["worker-1", "master-1"],
-            ["master-1"]
-        ]
+        mock_common_funcs.get_node.return_value = ["worker-1", "master-1"]
+        self.mock_kubecli.list_killable_nodes.return_value = ["master-1"]
 
         self.plugin.inject_node_scenario(
             action,
@@ -414,7 +412,12 @@ class TestNodeActionsScenarioPlugin(unittest.TestCase):
             self.mock_scenario_telemetry
         )
 
-        self.assertEqual(mock_common_funcs.get_node.call_count, 2)
+        mock_common_funcs.get_node.assert_called_once_with(
+            "node-role.kubernetes.io/worker", 0, self.mock_kubecli
+        )
+        self.mock_kubecli.list_killable_nodes.assert_called_once_with(
+            "node-role.kubernetes.io/master"
+        )
         # Should only process worker-1 after excluding master-1
         self.assertEqual(mock_scenario_object.node_stop_scenario.call_count, 1)
 
@@ -856,10 +859,8 @@ class TestNodeActionsScenarioPlugin(unittest.TestCase):
         mock_scenario_object.affected_nodes_status.affected_nodes = []
 
         # 4 worker nodes, exclude node-A and node-B (consecutive in list)
-        mock_common_funcs.get_node.side_effect = [
-            ["node-A", "node-B", "node-C", "node-D"],
-            ["node-A", "node-B"]
-        ]
+        mock_common_funcs.get_node.return_value = ["node-A", "node-B", "node-C", "node-D"]
+        self.mock_kubecli.list_killable_nodes.return_value = ["node-A", "node-B"]
 
         self.plugin.inject_node_scenario(
             action,
@@ -877,6 +878,105 @@ class TestNodeActionsScenarioPlugin(unittest.TestCase):
         self.assertIn("node-D", processed_nodes)
         self.assertNotIn("node-A", processed_nodes)
         self.assertNotIn("node-B", processed_nodes)
+
+
+    def _killable_nodes_by_label(self, nodes_by_label):
+        self.mock_kubecli.list_killable_nodes.side_effect = (
+            lambda label_selector=None: list(nodes_by_label.get(label_selector, []))
+        )
+
+    def test_exclude_label_applied_before_instance_count(self):
+        """
+        Excluded nodes must not use up instance_count: with 3 workers, 2 of
+        them excluded and instance_count 1, every run hits the remaining one.
+        """
+        self._killable_nodes_by_label({
+            "node-role.kubernetes.io/worker": ["worker-1", "worker-2", "worker-3"],
+            "skip=true": ["worker-1", "worker-2"],
+        })
+        node_scenario = {
+            "label_selector": "node-role.kubernetes.io/worker",
+            "exclude_label": "skip=true",
+            "instance_count": 1,
+        }
+        for _ in range(50):
+            mock_scenario_object = Mock()
+            mock_scenario_object.affected_nodes_status = AffectedNodeStatus()
+            self.plugin.inject_node_scenario(
+                "node_stop_scenario",
+                node_scenario,
+                mock_scenario_object,
+                self.mock_kubecli,
+                self.mock_scenario_telemetry,
+            )
+            processed = [c[0][1] for c in mock_scenario_object.node_stop_scenario.call_args_list]
+            self.assertEqual(processed, ["worker-3"])
+
+    def test_exclude_label_picks_instance_count_from_remaining_nodes(self):
+        self._killable_nodes_by_label({
+            "node-role.kubernetes.io/worker": ["worker-1", "worker-2", "worker-3", "worker-4"],
+            "skip=true": ["worker-1"],
+        })
+        node_scenario = {
+            "label_selector": "node-role.kubernetes.io/worker",
+            "exclude_label": "skip=true",
+            "instance_count": 2,
+        }
+        for _ in range(20):
+            mock_scenario_object = Mock()
+            mock_scenario_object.affected_nodes_status = AffectedNodeStatus()
+            self.plugin.inject_node_scenario(
+                "node_stop_scenario",
+                node_scenario,
+                mock_scenario_object,
+                self.mock_kubecli,
+                self.mock_scenario_telemetry,
+            )
+            processed = [c[0][1] for c in mock_scenario_object.node_stop_scenario.call_args_list]
+            self.assertEqual(len(processed), 2)
+            self.assertEqual(len(set(processed)), 2)
+            self.assertNotIn("worker-1", processed)
+
+    def test_exclude_label_matching_no_node_is_not_an_error(self):
+        self._killable_nodes_by_label({
+            "node-role.kubernetes.io/worker": ["worker-1", "worker-2"],
+        })
+        node_scenario = {
+            "label_selector": "node-role.kubernetes.io/worker",
+            "exclude_label": "skip=true",
+            "instance_count": 1,
+        }
+        mock_scenario_object = Mock()
+        mock_scenario_object.affected_nodes_status = AffectedNodeStatus()
+        self.plugin.inject_node_scenario(
+            "node_stop_scenario",
+            node_scenario,
+            mock_scenario_object,
+            self.mock_kubecli,
+            self.mock_scenario_telemetry,
+        )
+        self.assertEqual(mock_scenario_object.node_stop_scenario.call_count, 1)
+
+    def test_negative_instance_count_is_rejected(self):
+        self._killable_nodes_by_label({
+            "node-role.kubernetes.io/worker": ["worker-1", "worker-2", "worker-3"],
+            "skip=true": ["worker-1"],
+        })
+        for scenario in (
+            {"label_selector": "node-role.kubernetes.io/worker", "instance_count": -1},
+            {"label_selector": "node-role.kubernetes.io/worker", "exclude_label": "skip=true", "instance_count": -1},
+        ):
+            mock_scenario_object = Mock()
+            mock_scenario_object.affected_nodes_status = AffectedNodeStatus()
+            with self.assertRaises(ValueError):
+                self.plugin.inject_node_scenario(
+                    "node_stop_scenario",
+                    scenario,
+                    mock_scenario_object,
+                    self.mock_kubecli,
+                    self.mock_scenario_telemetry,
+                )
+            mock_scenario_object.node_stop_scenario.assert_not_called()
 
 
 if __name__ == "__main__":

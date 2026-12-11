@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import logging
+import random
 import time
 from multiprocessing.pool import ThreadPool
 from itertools import repeat
@@ -201,24 +202,38 @@ class NodeActionsScenarioPlugin(AbstractScenarioPlugin):
         label_selector = get_yaml_item_value(node_scenario, "label_selector", "")
         exclude_label = get_yaml_item_value(node_scenario, "exclude_label", "")
         parallel_nodes = get_yaml_item_value(node_scenario, "parallel", False)
+        if isinstance(instance_kill_count, int) and instance_kill_count < 0:
+            raise ValueError(
+                f"instance_count must be 0 (all matching nodes) or a positive number, got {instance_kill_count}"
+            )
 
         # Get the node to apply the scenario
         if node_name:
             node_name_list = node_name.split(",")
             nodes = common_node_functions.get_node_by_name(node_name_list, kubecli)
+        elif exclude_label:
+            # Drop the excluded nodes before picking instance_count, so an
+            # excluded node can't use up the count.
+            nodes = common_node_functions.get_node(label_selector, 0, kubecli)
+            exclude_nodes = set()
+            for selector in exclude_label.split(","):
+                exclude_nodes.update(kubecli.list_killable_nodes(selector))
+            if exclude_nodes:
+                logging.info(
+                    f"excluding nodes {sorted(exclude_nodes)} with exclude label {exclude_label}"
+                )
+            nodes = [node for node in nodes if node not in exclude_nodes]
+            if 0 < instance_kill_count < len(nodes):
+                nodes = random.sample(nodes, instance_kill_count)
+            elif instance_kill_count > len(nodes):
+                logging.warning(
+                    f"instance_count is {instance_kill_count} but only {len(nodes)} "
+                    f"nodes are left after excluding {exclude_label}: {nodes}"
+                )
         else:
             nodes = common_node_functions.get_node(
                 label_selector, instance_kill_count, kubecli
             )
-            if exclude_label:
-                exclude_nodes = common_node_functions.get_node(
-                    exclude_label, 0, kubecli
-                )
-                if exclude_nodes:
-                    logging.info(
-                        f"excluding nodes {exclude_nodes} with exclude label {exclude_label}"
-                    )
-                nodes = [node for node in nodes if node not in exclude_nodes]
 
         # GCP api doesn't support multiprocessing calls, will only actually run 1
         try:
