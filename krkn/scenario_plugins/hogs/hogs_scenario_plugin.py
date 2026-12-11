@@ -11,7 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import base64
 import copy
+import json
 import logging
 import queue
 import random
@@ -83,6 +85,7 @@ class HogsScenarioPlugin(AbstractScenarioPlugin):
 
     def run_scenario_worker(self, config: HogConfig,
                             lib_k8s: KrknKubernetes, node: str,
+                            pod_name: str,
                             exception_queue: queue.Queue):
         try:
             if not config.workers:
@@ -94,15 +97,7 @@ class HogsScenarioPlugin(AbstractScenarioPlugin):
             # using kubernetes.io/hostname = <node_name> selector to
             # precisely deploy each workload on each selected node
             config.node_selector = f"kubernetes.io/hostname={node}"
-            pod_name = f"{config.type.value}-hog-{get_random_string(5)}"
             node_resources_start = lib_k8s.get_node_resources_info(node)
-            self.rollback_handler.set_rollback_callable(
-                self.rollback_hog_pod,
-                RollbackContent(
-                    namespace=config.namespace,
-                    resource_identifier=pod_name,
-                ),
-            )
             lib_k8s.deploy_hog(pod_name, config)
             start = time.time()
             # waiting 3 seconds before starting sample collection
@@ -157,10 +152,32 @@ class HogsScenarioPlugin(AbstractScenarioPlugin):
         workers = []
         logging.info(f"running {config.type.value} hog scenario")
         logging.info(f"targeting nodes: [{','.join(available_nodes)}]")
+        # Save the rollback for every node before any hog pod is deployed,
+        # so a failure here leaves the cluster untouched.
+        # One registration holds every pod name: repeated registrations in a
+        # run share one version file, so each would overwrite the last.
+        pod_names = {
+            node: f"{config.type.value}-hog-{get_random_string(5)}"
+            for node in available_nodes
+        }
+        rollback_data = base64.b64encode(
+            json.dumps(list(pod_names.values())).encode("utf-8")
+        ).decode("utf-8")
+        if pod_names and not self.rollback_handler.set_rollback_callable(
+            self.rollback_hog_pods,
+            RollbackContent(
+                namespace=config.namespace,
+                resource_identifier=rollback_data,
+            ),
+        ):
+            raise Exception(
+                "failed to register rollback, not deploying any hog pod"
+            )
+
         for node in available_nodes:
             config_copy = copy.deepcopy(config)
             worker = threading.Thread(target=self.run_scenario_worker,
-                                      args=(config_copy, lib_k8s, node, exception_queue))
+                                      args=(config_copy, lib_k8s, node, pod_names[node], exception_queue))
             worker.daemon = True
             worker.start()
             workers.append(worker)
@@ -181,20 +198,30 @@ class HogsScenarioPlugin(AbstractScenarioPlugin):
             )
 
     @staticmethod
-    def rollback_hog_pod(rollback_content: RollbackContent, lib_telemetry: KrknTelemetryOpenshift):
+    def rollback_hog_pods(rollback_content: RollbackContent, lib_telemetry: KrknTelemetryOpenshift):
         """
-        Rollback function to delete hog pod.
+        Rollback function to delete the hog pods of a run.
 
-        :param rollback_content: Rollback content containing namespace and resource_identifier.
+        :param rollback_content: Rollback content containing namespace and the
+            base64 JSON list of pod names as resource_identifier.
         :param lib_telemetry: Instance of KrknTelemetryOpenshift for Kubernetes operations
         """
         try:
             namespace = rollback_content.namespace
-            pod_name = rollback_content.resource_identifier
-            logging.info(
-                f"Rolling back hog pod: {pod_name} in namespace: {namespace}"
+            # imported here because the rollback file only carries this function
+            import base64  # noqa
+            import json  # noqa
+            pod_names = json.loads(
+                base64.b64decode(rollback_content.resource_identifier.encode("utf-8")).decode("utf-8")
             )
-            lib_telemetry.get_lib_kubernetes().delete_pod(pod_name, namespace)
-            logging.info("Rollback of hog pod completed successfully.")
+            logging.info(
+                f"Rolling back hog pods: {pod_names} in namespace: {namespace}"
+            )
+            for pod_name in pod_names:
+                try:
+                    lib_telemetry.get_lib_kubernetes().delete_pod(pod_name, namespace)
+                except Exception as e:
+                    logging.warning(f"Failed to delete hog pod {pod_name}: {e}")
+            logging.info("Rollback of hog pods completed.")
         except Exception as e:
-            logging.error(f"Failed to rollback hog pod: {e}")
+            logging.error(f"Failed to rollback hog pods: {e}")
