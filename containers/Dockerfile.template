@@ -1,20 +1,20 @@
 # Vulnerability Remediation (2026-06-30):
-# - Go 1.26: Required by kubevirt go.work (>= 1.26.0); also used for oc, yq
+# - Go 1.27: Required by kubevirt go.work (>= 1.27.0); also used for oc, yq
 # - oc release-5.1: Latest OpenShift CLI with newer dependencies
 # - Fedora 45: Latest base image with updated system packages
-# - yq v4.44.6: Compiled from source with Go 1.26
+# - yq v4.44.6: Compiled from source with Go 1.27
 # - docker 7.0+: Native Unix socket support, allows requests>=2.32
 # - Pinned Go modules: go-git v5.19.0, fulcio v1.8.5, sigstore v1.10.4
 # - See requirements.txt and SECURITY.md for accepted risks
 
 # oc build
-FROM golang:1.26 AS oc-build
+FROM golang:1.27.5 AS oc-build
 RUN apt-get update && apt-get install -y --no-install-recommends libkrb5-dev
 WORKDIR /tmp
 # oc build
 RUN git clone --branch release-5.1 https://github.com/openshift/oc.git
 WORKDIR /tmp/oc
-RUN go mod edit -go 1.26 &&\
+RUN go mod edit -go 1.27 &&\
     go mod edit -require github.com/go-git/go-git/v5@v5.19.0 &&\
     go mod edit -require github.com/go-git/go-billy/v5@v5.9.0 &&\
     go mod edit -require go.opentelemetry.io/otel@v1.41.0 &&\
@@ -37,11 +37,11 @@ RUN make GO_REQUIRED_MIN_VERSION:= oc
 WORKDIR /tmp
 RUN git clone https://github.com/kubevirt/kubevirt.git
 WORKDIR /tmp/kubevirt
-RUN go mod edit -go 1.26 &&\
+RUN go mod edit -go 1.27 &&\
     go mod edit -replace github.com/moby/spdystream=github.com/moby/spdystream@v0.5.1 &&\
     go mod edit -replace github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.8 &&\
     go mod edit -replace github.com/aws/aws-sdk-go-v2/service/s3=github.com/aws/aws-sdk-go-v2/service/s3@v1.97.3 &&\
-    go work edit -go 1.26 &&\
+    go work edit -go 1.27 &&\
     go mod tidy &&\
     go work use &&\
     go work vendor &&\

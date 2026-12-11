@@ -21,6 +21,7 @@ from krkn_lib.utils.functions import get_yaml_item_value
 
 from krkn import utils, cerberus
 from krkn.rollback.handler import (
+    RollbackError,
     RollbackHandler,
     execute_rollback_version_files,
     cleanup_rollback_version_files
@@ -143,9 +144,12 @@ class AbstractScenarioPlugin(ABC):
                     run_uuid, scenario_telemetry.scenario_type
                 )
             else:
-                execute_rollback_version_files(
-                    telemetry, run_uuid, scenario_telemetry.scenario_type
-                )
+                try:
+                    execute_rollback_version_files(
+                        telemetry, run_uuid, scenario_telemetry.scenario_type
+                    )
+                except RollbackError:
+                    logging.exception("Rollback incomplete for scenario '%s'", scenario_config)
             scenario_telemetry.exit_status = return_value
 
             logging.info(

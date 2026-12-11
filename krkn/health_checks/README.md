@@ -259,6 +259,73 @@ my_service_checks:
 
 No `type:` field is needed — the factory maps each section to its plugin automatically.
 
+## NVIDIA GPU availability checks
+
+`gpu_health_checks` can run with any scenario, including non-GPU faults. It
+checks that selected Kubernetes nodes are Ready and advertise an NVIDIA GPU
+resource, then reads physical GPU UUIDs with `nvidia-smi -L`. It does not
+launch CUDA kernels, test inference, or flag expected changes in GPU load,
+memory, clocks, or power.
+
+```yaml
+gpu_health_checks:
+  run_during: ["pre", "during", "post"]
+  interval: 5
+  request_timeout: 10
+  post_recovery_timeout: 30  # Optional; omit or leave null to check once
+  exit_on_failure: false
+  only_failures: false
+  operator_namespace: "nvidia-gpu-operator"  # Optional; use your Operator namespace
+  config:
+    - name: "inference-gpus"
+      node_selector: "nvidia.com/gpu.product=NVIDIA-L4"
+      gpu_ids: "all"
+```
+
+`pre` and `post` are independent checks. With `gpu_ids: all`, each starts from
+the physical GPUs it can discover, so a replacement can pass `post`. To
+require the same GPUs in every phase, list their physical UUIDs as
+comma-separated values. MIG partitions are not checked individually.
+
+`during` tracks the physical GPU UUIDs first seen on each selected node; a
+replacement does not count as recovery. It records available/unavailable
+periods in **Object State Checks** with kind `NVIDIA GPU`. Downtime is the time
+between the first failed sample and the first successful sample, or the end
+of monitoring if recovery was not observed. It is an estimate, not an exact
+outage time. Failures distinguish node readiness, missing GPU resource
+advertisement, and NVIDIA driver query errors. They do not prove a hardware
+failure. With `exit_on_failure: true`, a pre failure blocks chaos, a during
+failure produces a nonzero exit code at teardown even if the GPU recovers,
+and a post failure fails an otherwise successful run. The checks bracket the
+whole Krkn invocation.
+
+Set `post_recovery_timeout` to a positive number of seconds to give each
+named `post` check time to recover. The first probe runs immediately; failed
+probes are retried at `interval`, with `request_timeout` capped by the
+remaining recovery budget. No new probe starts after the deadline, and late
+results cannot pass the check. Successful recovery is timed from the start of
+that post-check, not from the start of the outage. A timeout reports the last
+failed observation. This does not clear a blocking failure recorded during chaos.
+
+The check queries an existing NVIDIA driver pod. If there is no suitable
+Operator driver pod, specify an existing container that can see the GPUs on
+the node:
+
+```yaml
+# Nested under gpu_health_checks:
+access_pods:
+  gpu-node-1:
+    namespace: "gpu-monitoring"
+    pod_name: "gpu-access"
+    container_name: "nvidia"
+```
+
+The runner needs permission to list nodes and list/read the relevant pods. Bind
+`rbac/gpu-probe-role.yaml` to the runner service account in each driver or access
+pod namespace to authorize the exec stream (`get` and `create` on `pods/exec`).
+The probe does not need `pods/log`. Prefer a driver or monitoring pod independent
+of the workload being disrupted. The check does not create or modify pods.
+
 ## Abstract Base Class API
 
 ### Required Methods
