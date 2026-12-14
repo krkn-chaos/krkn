@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from traceback import format_exc
 from jinja2 import Environment, FileSystemLoader
 from krkn_lib.k8s import KrknKubernetes
-from arcaflow_plugin_sdk import plugin, validation
+from krkn.scenario_plugins.native.steps import plugin, validation
 from kubernetes import client
 from kubernetes.client.api.apiextensions_v1_api import ApiextensionsV1Api
 from kubernetes.client.api.custom_objects_api import CustomObjectsApi
@@ -1090,11 +1090,18 @@ def pod_outage(
     filter_dict = {}
     job_list = []
     publish = False
-
-    for i in params.direction:
-        filter_dict[i] = eval(f"params.{i}_ports")
+    kubecli = None
 
     try:
+        ports_by_direction = {
+            "ingress": params.ingress_ports,
+            "egress": params.egress_ports,
+        }
+        for direction in params.direction:
+            if direction not in ports_by_direction:
+                raise ValueError(f"Unsupported direction: {direction}")
+            filter_dict[direction] = ports_by_direction[direction]
+
         ip_set = set()
         node_dict = {}
         label_set = set()
@@ -1160,7 +1167,8 @@ def pod_outage(
         return "error", PodOutageErrorOutput(format_exc())
     finally:
         logging.info("Deleting jobs(if any)")
-        delete_jobs(kubecli, job_list[:])
+        if kubecli is not None:
+            delete_jobs(kubecli, job_list[:])
 
 
 @dataclass

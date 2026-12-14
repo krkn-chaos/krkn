@@ -28,6 +28,10 @@ from krkn.rollback.config import RollbackConfig, RollbackContext, Version
 logger = logging.getLogger(__name__)
 
 
+class RollbackError(ExceptionGroup):
+    """One or more rollback callbacks or their bookkeeping failed."""
+
+
 if TYPE_CHECKING:
     from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 
@@ -160,6 +164,7 @@ def execute_rollback_version_files(
 
     # Execute all version files in the directory
     logger.info(f"Executing rollback version files for run_uuid={run_uuid or '*'}, scenario_type={scenario_type or '*'}")
+    failures = []
     for version_file in version_files:
         try:
             logger.info(f"Executing rollback version file: {version_file}")
@@ -178,21 +183,15 @@ def execute_rollback_version_files(
                 )
             rollback_callable(rollback_content, telemetry_arg)
             logger.info('Rollback completed.')
-            success = True
-        except Exception as e:
-            success = False
-            logger.error(f"Failed to execute rollback version file {version_file}: {e}")
-            raise
-
-        # Rename the version file with .executed suffix if successful
-        if success:
-            try:
-                executed_file = f"{version_file}.executed"
-                os.rename(version_file, executed_file)
-                logger.info(f"Renamed {version_file} to {executed_file} successfully.")
-            except Exception as e:
-                logger.error(f"Failed to rename rollback version file {version_file}: {e}")
-                raise
+            executed_file = f"{version_file}.executed"
+            os.rename(version_file, executed_file)
+            logger.info(f"Renamed {version_file} to {executed_file} successfully.")
+        except Exception as exc:
+            exc.add_note(f"Rollback version file: {version_file}")
+            logger.error(f"Failed to process rollback version file {version_file}: {exc}")
+            failures.append(exc)
+    if failures:
+        raise RollbackError("Rollback did not complete for every version file", failures)
 
 def cleanup_rollback_version_files(run_uuid: str, scenario_type: str):
     """

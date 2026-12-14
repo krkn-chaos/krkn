@@ -13,7 +13,10 @@ import base64
 import json
 import unittest
 import uuid
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from krkn_lib.k8s import KrknKubernetes
 
 from krkn.rollback.config import RollbackContent
 from krkn.scenario_plugins.syn_flood.syn_flood_scenario_plugin import SynFloodScenarioPlugin
@@ -250,6 +253,19 @@ class TestParseConfig(unittest.TestCase):
             assert config["target-service-label"] == "app=elasticsearch"
             assert config["target-service"] == ""
 
+    def test_parse_config_rejects_non_positive_or_non_integer_pods(self):
+        """number-of-pods must be a positive integer"""
+        import tempfile
+        from pathlib import Path
+
+        for pods in (0, -1, "2", 2.0, True):
+            with self.subTest(pods=pods), tempfile.TemporaryDirectory() as tmp_dir:
+                scenario_file = self._create_scenario_file(
+                    Path(tmp_dir), {"number-of-pods": pods}
+                )
+                with self.assertRaisesRegex(Exception, "positive integer"):
+                    self.plugin.parse_config(scenario_file)
+
 
 class TestSynFloodRun(unittest.TestCase):
     """Tests for the run method of SynFloodScenarioPlugin"""
@@ -375,6 +391,120 @@ class TestSynFloodRun(unittest.TestCase):
 
             self.assertEqual(result, 1)
             mock_lib_kubernetes.deploy_syn_flood.assert_not_called()
+
+    def test_run_fails_when_label_matches_no_service(self):
+        """
+        A target-service-label that matches no service creates no attacker
+        pods; run() must fail instead of waiting for pods that do not exist.
+        Both cases from #1672 go through krkn-lib's real label lookup: an
+        empty namespace, and one where every service is labelled but none match.
+        """
+        import tempfile
+
+        class _StillWaiting(BaseException):
+            pass
+
+        def service(name, labels):
+            return SimpleNamespace(metadata=SimpleNamespace(name=name, labels=labels))
+
+        cases = {
+            "empty namespace": [],
+            "labelled, none match": [
+                service("es", {"app": "elasticsearch"}),
+                service("db", {"app": "postgres", "tier": "backend"}),
+            ],
+        }
+        for case, services in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp_dir:
+                sleeps = {"n": 0}
+
+                def bounded_sleep(_seconds):
+                    sleeps["n"] += 1
+                    if sleeps["n"] > 5:
+                        raise _StillWaiting()
+
+                scenario_file = self._create_scenario_file(
+                    tmp_dir,
+                    {"target-service": "", "target-service-label": "app=no-such-service"},
+                )
+                mock_lib_telemetry, mock_lib_kubernetes, mock_scenario_telemetry = (
+                    self._create_mocks()
+                )
+                mock_lib_kubernetes.cli.list_namespaced_service.return_value = (
+                    MagicMock(items=services)
+                )
+                mock_lib_kubernetes.select_service_by_label.side_effect = (
+                    lambda namespace, selector: KrknKubernetes.select_service_by_label(
+                        mock_lib_kubernetes, namespace, selector
+                    )
+                )
+
+                plugin = SynFloodScenarioPlugin()
+
+                with patch(
+                    "krkn.scenario_plugins.syn_flood.syn_flood_scenario_plugin.time.sleep",
+                    side_effect=bounded_sleep,
+                ), self.assertLogs(level="ERROR") as logs:
+                    try:
+                        result = plugin.run(
+                            run_uuid=str(uuid.uuid4()),
+                            scenario=scenario_file,
+                            lib_telemetry=mock_lib_telemetry,
+                            scenario_telemetry=mock_scenario_telemetry,
+                        )
+                    except _StillWaiting:
+                        self.fail("run() kept waiting for attacker pods that were never created")
+
+                self.assertEqual(result, 1)
+                mock_lib_kubernetes.cli.list_namespaced_service.assert_called_once()
+                mock_lib_kubernetes.deploy_syn_flood.assert_not_called()
+                error = "\n".join(logs.output)
+                self.assertIn("default", error)
+                self.assertIn("app=no-such-service", error)
+
+    def test_run_fails_when_number_of_pods_is_not_positive(self):
+        """
+        number-of-pods below 1 creates no attacker pods either; run() must
+        fail before deploying instead of waiting forever
+        """
+        import tempfile
+
+        class _StillWaiting(BaseException):
+            pass
+
+        for pods in (0, -1, True):
+            with self.subTest(pods=pods), tempfile.TemporaryDirectory() as tmp_dir:
+                sleeps = {"n": 0}
+
+                def bounded_sleep(_seconds):
+                    sleeps["n"] += 1
+                    if sleeps["n"] > 5:
+                        raise _StillWaiting()
+
+                scenario_file = self._create_scenario_file(
+                    tmp_dir, {"number-of-pods": pods}
+                )
+                mock_lib_telemetry, mock_lib_kubernetes, mock_scenario_telemetry = (
+                    self._create_mocks()
+                )
+                mock_lib_kubernetes.service_exists.return_value = True
+
+                with patch(
+                    "krkn.scenario_plugins.syn_flood.syn_flood_scenario_plugin.time.sleep",
+                    side_effect=bounded_sleep,
+                ):
+                    try:
+                        result = SynFloodScenarioPlugin().run(
+                            run_uuid=str(uuid.uuid4()),
+                            scenario=scenario_file,
+                            lib_telemetry=mock_lib_telemetry,
+                            scenario_telemetry=mock_scenario_telemetry,
+                        )
+                    except _StillWaiting:
+                        self.fail("run() kept waiting for attacker pods that were never created")
+
+                self.assertEqual(result, 1)
+                mock_lib_kubernetes.deploy_syn_flood.assert_not_called()
 
     def test_run_multiple_pods(self):
         """Test run method with multiple attacker pods"""
