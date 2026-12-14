@@ -1,0 +1,59 @@
+name: Detect Docs-Only Pull Request
+
+on:
+  workflow_call:
+    outputs:
+      docs_only:
+        description: "True when every changed file (and rename source) in the PR is a Markdown (.md) file."
+        value: ${{ jobs.detect.outputs.docs_only }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  detect:
+    name: Detect docs-only PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      docs_only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - name: Classify pull request changed files
+        id: detect
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) {
+              core.setOutput('docs_only', 'false');
+              return;
+            }
+
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                per_page: 100,
+              }
+            );
+
+            const isMarkdownPath = (filePath) =>
+              typeof filePath === 'string' && filePath.toLowerCase().endsWith('.md');
+
+            // Require non-empty file list below GitHub's 3,000-file listFiles cap,
+            // and check previous_filename so renaming a code file to *.md does
+            // not bypass full build and test CI.
+            const docsOnly =
+              files.length > 0 &&
+              files.length < 3000 &&
+              files.every(
+                (file) =>
+                  isMarkdownPath(file.filename) &&
+                  (!file.previous_filename || isMarkdownPath(file.previous_filename))
+              );
+
+            core.info(`Inspected ${files.length} changed file(s); docs_only=${docsOnly}`);
+            core.setOutput('docs_only', docsOnly ? 'true' : 'false');
