@@ -136,12 +136,16 @@ def parse_history_window(
     Raises:
         ValueError: with a human-readable message when options are invalid.
     """
-    if past_resiliency_score is not None and (hist_start_str or hist_end_str):
+    has_start = hist_start_str is not None
+    has_end = hist_end_str is not None
+    has_range_option = has_start or has_end
+
+    if past_resiliency_score is not None and has_range_option:
         raise ValueError(
             "--past-resiliency-score and --start-time/--end-time are mutually exclusive"
         )
 
-    if (hist_start_str or hist_end_str) and not resiliency_score_flag:
+    if has_range_option and not resiliency_score_flag:
         raise ValueError(
             "--start-time/--end-time require the --resiliency-score flag "
             "or the resiliency-score command"
@@ -156,14 +160,23 @@ def parse_history_window(
             raise ValueError(f"Duration '{past_resiliency_score}' is too large to calculate the historical window") from exc
         return HistoryWindow(start=start, end=end, label=past_resiliency_score)
 
-    if hist_start_str or hist_end_str:
-        if not hist_start_str or not hist_end_str:
+    if has_range_option:
+        start_val = (hist_start_str or "").strip()
+        end_val = (hist_end_str or "").strip()
+        if not start_val or not end_val:
             raise ValueError("--start-time and --end-time must both be provided together")
-        start = parse_datetime(hist_start_str)
-        end = parse_datetime(hist_end_str)
+        start = parse_datetime(start_val)
+        end = parse_datetime(end_val)
         if end <= start:
             raise ValueError("--end-time must be after --start-time")
         return HistoryWindow(start=start, end=end, label=f"{start} → {end}")
+
+    if resiliency_score_flag:
+        raise ValueError(
+            "--resiliency-score / resiliency-score requires a time window: "
+            "use --past-resiliency-score <duration> (e.g. 24h) "
+            "or --start-time and --end-time"
+        )
 
     return None
 
