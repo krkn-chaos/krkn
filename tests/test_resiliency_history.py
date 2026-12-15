@@ -199,6 +199,28 @@ class TestParseHistoryWindow(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_history_window(None, "not-a-date", "2026-05-25T09:00:00", resiliency_score_flag=True)
 
+    def test_flag_without_time_window_raises(self):
+        with self.assertRaises(ValueError) as ctx:
+            parse_history_window(None, None, None, resiliency_score_flag=True)
+        self.assertIn("requires a time window", str(ctx.exception))
+
+    def test_empty_range_strings_with_flag_raises(self):
+        for start_val, end_val in (("", ""), ("   ", "2026-05-25T09:00:00")):
+            with self.subTest(start=start_val, end=end_val):
+                with self.assertRaises(ValueError) as ctx:
+                    parse_history_window(None, start_val, end_val, resiliency_score_flag=True)
+                self.assertIn("both be provided", str(ctx.exception))
+
+    def test_empty_range_strings_without_flag_raises(self):
+        with self.assertRaises(ValueError) as ctx:
+            parse_history_window(None, "", "", resiliency_score_flag=False)
+        self.assertIn("--resiliency-score", str(ctx.exception))
+
+    def test_duration_with_empty_range_strings_raises_mutually_exclusive(self):
+        with self.assertRaises(ValueError) as ctx:
+            parse_history_window("1h", "", "", resiliency_score_flag=True)
+        self.assertIn("mutually exclusive", str(ctx.exception))
+
 
 class TestApplyHistoricalResiliency(unittest.TestCase):
 
