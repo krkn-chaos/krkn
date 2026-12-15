@@ -834,9 +834,8 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
         # Blocking post-check failures must be reflected in telemetry before
         # reports are rendered; the exit-code guard runs after serialization.
         if (
-            (not during_check_results["passed"] and during_check_results.get("exit_on_failure", False)) or
-            post_check_failed
-            and post_check_results.get("exit_on_failure", False)
+            (not during_check_results["passed"] and during_check_results.get("exit_on_failure", False))
+            or (post_check_failed and post_check_results.get("exit_on_failure", False))
         ) or post_critical_alerts > 0:
             chaos_telemetry.job_status = False
 
@@ -1008,8 +1007,8 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             logging.error("Critical alerts are firing, please check; exiting")
             return 2
 
-        if not chaos_telemetry.job_status:
-            logging.error("job_status is false, please check; exiting")
+        if not during_check_results["passed"] and during_check_results.get("exit_on_failure", False):
+            logging.error("During-chaos health check failed and exit_on_failure is True; exiting")
             return 1
 
         # Check pre-chaos health check failure with exit_on_failure
@@ -1017,10 +1016,14 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             logging.error("Pre-chaos health check failed and exit_on_failure is True; exiting")
             return 4
 
-        # Check post-chaos health check failure
+        # Check post-chaos health check failure before job_status, which is set to False above for telemetry
         if post_check_failed and post_check_results.get("exit_on_failure", False):
             logging.error("Post-chaos health check failed and exit_on_failure is True; exiting")
             return 4
+
+        if not chaos_telemetry.job_status:
+            logging.error("job_status is false, please check; exiting")
+            return 1
 
         logging.info(
             "Successfully finished running Kraken, exiting"
