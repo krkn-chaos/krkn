@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime
 import logging
 import os
+from collections import defaultdict
 from typing import Dict, List, Any, Optional, Tuple
 
 import yaml
@@ -272,18 +273,16 @@ class Resiliency:
 
     def attach_compact_to_telemetry(self, chaos_telemetry: ChaosRunTelemetry) -> None:
         """Embed per-scenario compact resiliency reports into a ChaosRunTelemetry instance."""
-        score_map = {
-            rep["name"]: self.compact_breakdown(rep) for rep in self.scenario_reports
-        }
+        reports_by_name = defaultdict(list)
+        for report in self.scenario_reports:
+            reports_by_name[report["name"]].append(report)
+
         new_scenarios = []
+        items_by_name = defaultdict(list)
         for item in getattr(chaos_telemetry, "scenarios", []):
             if isinstance(item, dict):
-                name = item.get("scenario")
-                if name in score_map:
-                    item["resiliency_report"] = score_map[name]
-                new_scenarios.append(item)
+                item_dict = item
             else:
-                name = getattr(item, "scenario", None)
                 try:
                     item_dict = dataclasses.asdict(item)
                 except Exception:
@@ -292,9 +291,44 @@ class Resiliency:
                         for k in dir(item)
                         if not k.startswith("__") and not callable(getattr(item, k))
                     }
-                if name in score_map:
-                    item_dict["resiliency_report"] = score_map[name]
-                new_scenarios.append(item_dict)
+                # asdict omits the dynamic attribute set by add_scenario_reports.
+                if hasattr(item, "resiliency_report"):
+                    item_dict["resiliency_report"] = item.resiliency_report
+            new_scenarios.append(item_dict)
+            items_by_name[item_dict.get("scenario")].append(item_dict)
+
+        for name, items in items_by_name.items():
+            reports = reports_by_name[name]
+            if len(items) != len(reports):
+                continue
+            missing = [
+                (item, report)
+                for item, report in zip(items, reports)
+                if "resiliency_score" not in (item.get("resiliency_report") or {})
+            ]
+            if not missing:
+                continue
+
+            # Only legacy records without timestamps rely on execution order.
+            if len(items) == 1 or not any(item.get("start_timestamp") for item in items):
+                for item, report in missing:
+                    item["resiliency_report"] = self.compact_breakdown(report)
+                continue
+
+            # Match reordered records at the same precision as add_scenario_reports.
+            by_window = {(r["window"]["start"], r["window"]["end"]): r for r in reports}
+            if len(by_window) != len(reports):
+                continue
+            for item, _ in missing:
+                start, end = item.get("start_timestamp"), item.get("end_timestamp")
+                if not start or not end:
+                    continue
+                window = (
+                    datetime.datetime.fromtimestamp(int(start)).isoformat(),
+                    datetime.datetime.fromtimestamp(int(end)).isoformat(),
+                )
+                if window in by_window:
+                    item["resiliency_report"] = self.compact_breakdown(by_window[window])
         chaos_telemetry.scenarios = new_scenarios
 
     def add_scenario_reports(

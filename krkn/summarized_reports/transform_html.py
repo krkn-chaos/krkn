@@ -24,6 +24,7 @@ from krkn.summarized_reports.transform import (
     _extract_scenario_params,
     _extract_vmi_pvc_targets,
     _extract_vmi_name,
+    _scenario_score_rows,
     format_window,
 )
 
@@ -312,7 +313,6 @@ def build_chaos_report_html(chaos_output: dict, output_path: str) -> str:
     node_infos = telemetry.get("node_summary_infos") or []
     health_checks = telemetry.get("health_checks")
     failed_slos = total_slos - passed_slos
-    per_scenario_scores = resiliency.get("scenarios", {})
     overall_score = resiliency.get("resiliency_score", "N/A")
 
     parts = []
@@ -807,18 +807,11 @@ def build_chaos_report_html(chaos_output: dict, output_path: str) -> str:
                 [[_h(s["name"]), _h(s.get("severity", "unknown")), _html_badge("FAIL", False)] for s in failed],
             ))
 
-    # Extract scenario weights from detailed report
-    weight_map = {}
-    scenario_details = chaos_output.get("resiliency_report", {}).get("scenarios", [])
-    if scenario_details:
-        for scenario_report in scenario_details:
-            weight_map[scenario_report.get("name")] = scenario_report.get("weight", 1)
-
-    if per_scenario_scores:
+    score_rows, total_weight = _scenario_score_rows(chaos_output, resiliency)
+    if score_rows:
         rows = []
-        for name, score in per_scenario_scores.items():
+        for name, score, weight in score_rows:
             cls = _html_score_class(score)
-            weight = weight_map.get(name, 1)
             rows.append([
                 _h(name),
                 _h(f"Weight: {weight}x"),
@@ -826,8 +819,7 @@ def build_chaos_report_html(chaos_output: dict, output_path: str) -> str:
             ])
         score_body.append(_html_data_table(["Scenario", "Weight", "Score"], rows))
 
-    if weight_map and per_scenario_scores:
-        total_weight = sum(weight_map.get(name, 1) for name in per_scenario_scores.keys())
+    if total_weight is not None:
         score_body.append(
             f'<p><b>Resiliency Score Calculation:</b> Weighted average of scenario scores. '
             f'Total weight: {total_weight}x. Formula: (Σ score × weight) ÷ total weight</p>'
