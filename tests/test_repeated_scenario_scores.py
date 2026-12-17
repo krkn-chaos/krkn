@@ -21,12 +21,14 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from krkn_lib.models.k8s import ResiliencyReport
+from krkn_lib.models.krkn import ChaosRunOutput
 from krkn_lib.models.telemetry import ChaosRunTelemetry, ScenarioTelemetry
 from reportlab.platypus import Table
 
 from krkn.resiliency.resiliency import Resiliency
 from krkn.summarized_reports.transform import build_chaos_report, build_chaos_report_pdf
 from krkn.summarized_reports.transform_html import build_chaos_report_html
+from krkn.telemetry_helpers import decode_chaos_telemetry
 
 EXPECTED_SCORE_ROWS = [
     ["a.yaml", "Weight: 1.0x", "0 / 100"],
@@ -44,7 +46,7 @@ class TestRepeatedScenarioScores(unittest.TestCase):
         self.res = Resiliency(str(alerts))
         self.run_data = ChaosRunTelemetry()
 
-    def score_windows(self, *, objects=False, reverse=False, second="a.yaml"):
+    def score_windows(self, *, objects=False, reverse=False, second="a.yaml", mixed=False):
         prom = Mock()
         violation = [{"values": [[200 if reverse else 100, "8"]]}]
         prom.process_prom_query_in_range.side_effect = (
@@ -52,6 +54,8 @@ class TestRepeatedScenarioScores(unittest.TestCase):
         )
         for name, start, weight in [("a.yaml", 100, 1), (second, 200, 3)]:
             item = {"scenario": name, "start_timestamp": start, "end_timestamp": start + 59}
+            if mixed and start == 200:
+                item.update(start_timestamp=0, end_timestamp=0)
             if objects:
                 item = ScenarioTelemetry(item)
             self.run_data.scenarios.append(item)
@@ -83,6 +87,16 @@ class TestRepeatedScenarioScores(unittest.TestCase):
         self.assertEqual(data["overall_resiliency_report"]["scenarios"], {"a.yaml": 100})
         self.assertEqual(data["overall_resiliency_report"]["resiliency_score"], 75)
 
+    def test_run_output_retains_compact_reports_after_decoding(self):
+        data = self.score_windows(objects=True)["telemetry"]
+        output = ChaosRunOutput()
+        output.telemetry = decode_chaos_telemetry(data)
+        scenarios = json.loads(output.to_json())["telemetry"]["scenarios"]
+        self.assertEqual(
+            [item["resiliency_report"] for item in scenarios],
+            [item["resiliency_report"] for item in data["scenarios"]],
+        )
+
     def test_object_scores_in_reverse_order(self):
         data = self.score_windows(objects=True, reverse=True)["telemetry"]
         scores = [s["resiliency_report"]["resiliency_score"] for s in data["scenarios"]]
@@ -103,24 +117,51 @@ class TestRepeatedScenarioScores(unittest.TestCase):
         )
         self.assertIn("(0×1.0 + 100×3.0) ÷ 4.0 = 75", build_chaos_report(data))
 
-    def test_attach_without_precomputed_compact_scores(self):
-        self.score_windows()
-        self.run_data.scenarios = [{"scenario": "a.yaml"}, {"scenario": "a.yaml"}]
-        self.res.attach_compact_to_telemetry(self.run_data)
-        scores = [s["resiliency_report"]["resiliency_score"] for s in self.run_data.scenarios]
-        self.assertEqual(scores, [0, 100])
-
-    def test_reordered_executions_with_one_missing_score(self):
-        self.score_windows()
-        items = self.run_data.scenarios
-        items.reverse()
-        del items[0]["resiliency_report"]
+    def test_unique_names_recover_missing_compact_scores(self):
+        self.score_windows(second="b.yaml")
+        self.run_data.scenarios = [{"scenario": "b.yaml"}, {"scenario": "a.yaml"}]
         self.res.attach_compact_to_telemetry(self.run_data)
         scores = [s["resiliency_report"]["resiliency_score"] for s in self.run_data.scenarios]
         self.assertEqual(scores, [100, 0])
 
-    def test_partial_compact_result_recovers_missing_score(self):
+    def test_missing_repeated_score_is_not_inferred_from_order(self):
         self.score_windows()
+        items = self.run_data.scenarios
+        items.reverse()
+        for item in items:
+            item.update(start_timestamp=0, end_timestamp=0)
+        del items[0]["resiliency_report"]
+        self.res.attach_compact_to_telemetry(self.run_data)
+        self.assertNotIn("resiliency_report", items[0])
+        self.assertEqual(items[1]["resiliency_report"]["resiliency_score"], 0)
+
+    def test_mixed_timestamps_preserve_inline_scores(self):
+        data = self.score_windows(objects=True, mixed=True)
+        decoded = decode_chaos_telemetry(data["telemetry"])
+        scores = [item.resiliency_report["resiliency_score"] for item in decoded.scenarios]
+        self.assertEqual(scores, [0, 100])
+
+    def test_unmatched_window_does_not_disambiguate_untimed_execution(self):
+        self.score_windows()
+        self.run_data.scenarios = [
+            {"scenario": "a.yaml", "start_timestamp": 300, "end_timestamp": 359},
+            {"scenario": "a.yaml"},
+        ]
+        self.res.attach_compact_to_telemetry(self.run_data)
+        for item in self.run_data.scenarios:
+            self.assertNotIn("resiliency_report", item)
+
+    def test_duplicate_telemetry_window_cannot_claim_unique_report(self):
+        self.score_windows()
+        first, second = self.run_data.scenarios
+        second.update(start_timestamp=100, end_timestamp=159)
+        del second["resiliency_report"]
+        self.res.attach_compact_to_telemetry(self.run_data)
+        self.assertNotIn("resiliency_report", second)
+        self.assertEqual(first["resiliency_report"]["resiliency_score"], 0)
+
+    def test_partial_compact_result_recovers_missing_score(self):
+        self.score_windows(second="b.yaml")
         first = self.run_data.scenarios[0]
         del first["resiliency_report"]["resiliency_score"]
         self.res.attach_compact_to_telemetry(self.run_data)
@@ -168,6 +209,41 @@ class TestRepeatedScenarioScores(unittest.TestCase):
         data = self.score_windows(second="b.yaml")
         data["resiliency_report"]["scenarios"][0]["score"] = 100
         self.assertIn("(0×1.0 + 100×3.0) ÷ 4.0 = 75", build_chaos_report(data))
+
+    @patch("reportlab.platypus.SimpleDocTemplate.build")
+    def test_missing_first_execution_suppresses_partial_calculation(self, build):
+        data = self.score_windows()
+        del data["resiliency_report"]["scenarios"][0]
+        text = build_chaos_report(data)
+        self.assertIn("75 / 100", text)
+        self.assertNotIn("Calculation:", text)
+        path = self.directory / "report.html"
+        build_chaos_report_html(data, str(path))
+        self.assertNotIn("Total weight:", path.read_text())
+        build_chaos_report_pdf(data, str(self.directory / "report.pdf"))
+        paragraphs = [
+            p.getPlainText() for p in build.call_args.args[0] if hasattr(p, "getPlainText")
+        ]
+        self.assertNotIn("Total weight:", " ".join(paragraphs))
+
+    def test_partial_details_without_execution_counts_hide_calculation(self):
+        data = self.score_windows()
+        del data["resiliency_report"]["scenarios"][0]
+        del data["telemetry"]["scenarios"]
+        self.assertNotIn("Calculation:", build_chaos_report(data))
+
+    def test_matching_average_cannot_hide_missing_execution(self):
+        data = self.score_windows()
+        del data["resiliency_report"]["scenarios"][0]
+        telemetry = data["telemetry"]
+        telemetry["scenarios"][0]["resiliency_report"]["resiliency_score"] = 100
+        telemetry["overall_resiliency_report"]["resiliency_score"] = 100
+        self.assertNotIn("Calculation:", build_chaos_report(data))
+
+    def test_wrong_earlier_score_cannot_change_calculation(self):
+        data = self.score_windows()
+        data["resiliency_report"]["scenarios"][0]["score"] = 100
+        self.assertNotIn("Calculation:", build_chaos_report(data))
 
     def test_text_calculation_includes_both_windows(self):
         report = build_chaos_report(self.score_windows())

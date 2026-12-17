@@ -297,38 +297,14 @@ class Resiliency:
             new_scenarios.append(item_dict)
             items_by_name[item_dict.get("scenario")].append(item_dict)
 
+        # A filename can only identify a missing score for a single execution.
         for name, items in items_by_name.items():
             reports = reports_by_name[name]
-            if len(items) != len(reports):
+            if len(items) != 1 or len(reports) != 1:
                 continue
-            missing = [
-                (item, report)
-                for item, report in zip(items, reports)
-                if "resiliency_score" not in (item.get("resiliency_report") or {})
-            ]
-            if not missing:
-                continue
-
-            # Only legacy records without timestamps rely on execution order.
-            if len(items) == 1 or not any(item.get("start_timestamp") for item in items):
-                for item, report in missing:
-                    item["resiliency_report"] = self.compact_breakdown(report)
-                continue
-
-            # Match reordered records at the same precision as add_scenario_reports.
-            by_window = {(r["window"]["start"], r["window"]["end"]): r for r in reports}
-            if len(by_window) != len(reports):
-                continue
-            for item, _ in missing:
-                start, end = item.get("start_timestamp"), item.get("end_timestamp")
-                if not start or not end:
-                    continue
-                window = (
-                    datetime.datetime.fromtimestamp(int(start)).isoformat(),
-                    datetime.datetime.fromtimestamp(int(end)).isoformat(),
-                )
-                if window in by_window:
-                    item["resiliency_report"] = self.compact_breakdown(by_window[window])
+            item = items[0]
+            if "resiliency_score" not in (item.get("resiliency_report") or {}):
+                item["resiliency_report"] = self.compact_breakdown(reports[0])
         chaos_telemetry.scenarios = new_scenarios
 
     def add_scenario_reports(

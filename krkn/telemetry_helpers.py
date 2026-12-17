@@ -18,7 +18,17 @@ import queue
 from datetime import datetime
 from typing import Any, Tuple, List, Dict
 
-from krkn_lib.models.telemetry.models import HealthCheck, ObjectStateCheck
+from krkn_lib.models.telemetry.models import ChaosRunTelemetry, HealthCheck, ObjectStateCheck
+
+
+def decode_chaos_telemetry(data: dict) -> ChaosRunTelemetry:
+    """Decode scenario parameters while retaining Krkn's compact reports."""
+    decoded = ChaosRunTelemetry(data)
+    # krkn-lib 7.1.0 reconstructs scenarios in input order but drops dynamic fields.
+    for raw, scenario in zip(data["scenarios"], decoded.scenarios):
+        if "resiliency_report" in raw:
+            scenario.resiliency_report = raw["resiliency_report"]
+    return decoded
 
 
 def collect_health_check_telemetry(

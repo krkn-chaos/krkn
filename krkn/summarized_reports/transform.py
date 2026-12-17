@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from collections import Counter
 from datetime import datetime
 from xml.sax.saxutils import escape as _xml_escape
 
@@ -328,7 +329,7 @@ def _dedupe_alerts(alerts):
 
 
 def _scenario_score_rows(chaos_output: dict, resiliency: dict):
-    """Return ordered (name, score, weight) rows and a total when details exist."""
+    """Return score rows and a total only for a verifiable calculation."""
     details = chaos_output.get("resiliency_report", {}).get("scenarios") or []
     scores = resiliency.get("scenarios", {})
     # The public summary retains the last score for each name.
@@ -342,7 +343,16 @@ def _scenario_score_rows(chaos_output: dict, resiliency: dict):
         weights = {row.get("name"): row.get("weight", 1) for row in details}
         rows = [(name, score, weights.get(name, 1)) for name, score in scores.items()]
 
-    total_weight = sum(weight for _, _, weight in rows) if details and rows else None
+    # A name-keyed summary cannot establish how often each scenario ran.
+    executions = chaos_output.get("telemetry", {}).get("scenarios") or []
+    counts = Counter(s.get("scenario") for s in executions)
+    if not details or not rows or counts != Counter(name for name, _, _ in rows):
+        return rows, None
+
+    total_weight = sum(weight for _, _, weight in rows)
+    weighted_sum = sum(score * weight for _, score, weight in rows)
+    if total_weight <= 0 or int(weighted_sum / total_weight) != resiliency.get("resiliency_score"):
+        return rows, None
     return rows, total_weight
 
 
@@ -820,10 +830,8 @@ def build_chaos_report(chaos_output: dict) -> str:
         lines.append(f"  {scenario_name:<28} : {score} / 100 (weight: {weight}x)")
 
     if total_weight is not None:
-        weighted_sum = sum(score * weight for _, score, weight in score_rows)
-        weighted_avg = int(weighted_sum / total_weight) if total_weight > 0 else 0
         terms = " + ".join(f"{score}×{weight}" for _, score, weight in score_rows)
-        lines.append(f"  Calculation: ({terms}) ÷ {total_weight} = {weighted_avg}")
+        lines.append(f"  Calculation: ({terms}) ÷ {total_weight} = {resiliency['resiliency_score']}")
 
     overall_score = resiliency.get("resiliency_score", "N/A")
     lines.append(f"  Overall Score                : {overall_score} / 100")
