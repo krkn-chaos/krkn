@@ -12,12 +12,41 @@ from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 from krkn_lib.models.telemetry import ScenarioTelemetry
 from krkn_lib.utils import SafeLogger
 from krkn.rollback.config import RollbackConfig
+from krkn.rollback.handler import RollbackError, execute_rollback_version_files
 
 sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )  # Adjust path to include krkn
 TEST_LOGS_DIR = tempfile.mkdtemp(prefix="krkn_test_rollback_logs_")
 TEST_VERSIONS_DIR = tempfile.mkdtemp(prefix="krkn_test_rollback_versions_")
+
+
+def test_rollback_attempts_later_files_and_preserves_failed_file(tmp_path, monkeypatch):
+    from krkn.rollback import handler
+
+    first = tmp_path / "first.py"
+    second = tmp_path / "second.py"
+    first.touch()
+    second.touch()
+    monkeypatch.setattr(RollbackConfig, "search_rollback_version_files", lambda *_: [first, second])
+    attempted = []
+
+    def parse(path):
+        def rollback(_content, _telemetry):
+            attempted.append(path)
+            if path == first:
+                raise RuntimeError("GPU restoration unconfirmed")
+
+        return rollback, None
+
+    monkeypatch.setattr(handler, "_parse_rollback_module", parse)
+    with pytest.raises(RollbackError) as error:
+        execute_rollback_version_files(None, ignore_auto_rollback_config=True)
+    assert attempted == [first, second]
+    assert str(error.value.exceptions[0]) == "GPU restoration unconfirmed"
+    assert first.exists()
+    assert not second.exists()
+    assert (tmp_path / "second.py.executed").exists()
 
 
 class TestRollbackScenarioPlugin:
@@ -337,6 +366,41 @@ class TestRollbackAbstractScenarioPlugin:
         )
         assert result is False
         plugin.rollback_handler.serializer.serialize_callable.assert_called_once()
+
+    def test_failed_write_leaves_no_rollback_file(self, tmp_path):
+        from unittest.mock import Mock, patch
+        from krkn.rollback.serialization import Serializer
+
+        def sample_rollback(rollback_content, lib_telemetry):
+            pass
+
+        version = Mock()
+        version.version_file_full_path = str(
+            tmp_path / "test_scenario_123456789_abcdefgh.py"
+        )
+        real_open = open
+
+        class HalfWrite:
+            def __init__(self, path, mode):
+                self.f = real_open(path, mode)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.f.close()
+
+            def write(self, data):
+                self.f.write(data[: len(data) // 2])
+                raise OSError("disk full")
+
+        with patch("krkn.rollback.serialization.open", HalfWrite, create=True):
+            with pytest.raises(OSError):
+                Serializer("test_scenario").serialize_callable(
+                    sample_rollback, "content", version
+                )
+
+        assert os.listdir(tmp_path) == []
 
     @pytest.mark.parametrize("auto_rollback", [True, False], ids=["enabled_rollback", "disabled_rollback"])
     @pytest.mark.parametrize("scenario_should_fail", [True, False], ids=["failing_scenario", "successful_scenario"])

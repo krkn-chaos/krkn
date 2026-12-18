@@ -9,6 +9,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Least privilege: tests only check out code and upload workflow artifacts.
+permissions: read-all
+
 jobs:
   tests-v2:
     name: Tests v2 (pytest functional)

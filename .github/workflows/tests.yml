@@ -9,6 +9,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Least-privilege default for every job. Tests only need to check out code;
+# the coverage badge is pushed to krkn-lib-docs via an SSH deploy key.
+permissions: read-all
+
 jobs:
   tests:
     # Common steps
@@ -176,8 +180,8 @@ jobs:
         run: "! grep Fail CI/results.markdown"
 
   badge:
-    permissions:
-      contents: write
+    # The badge is pushed to krkn-lib-docs via an SSH deploy key, so this job
+    # never needs more than read access to the GITHUB_TOKEN.
     name: Generate Coverage Badge
     runs-on: ubuntu-latest
     timeout-minutes: 60

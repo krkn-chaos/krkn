@@ -18,6 +18,10 @@ We use [Grype](https://github.com/anchore/grype), an industry-standard vulnerabi
 
 All scan results are published in GitHub Actions summaries with severity breakdowns (Critical, High, Medium, Low) and include both fixed and unfixed vulnerabilities.
 
+### Static Source Analysis
+
+The [Bandit workflow](.github/workflows/static-analysis.yml) analyzes production Python code on pull requests and before main-branch and tagged releases. Its JSON report is retained as a workflow artifact for maintainer review. The initial scan is advisory while findings are triaged; a Bandit result is a lead for review, not by itself a confirmed vulnerability.
+
 ### Security Baseline
 
 As of May 2026, we have established a **security baseline** for the Krkn project:
