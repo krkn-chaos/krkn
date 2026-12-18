@@ -677,9 +677,10 @@ class TestHttpHealthCheckPlugin(unittest.TestCase):
         )
         self.assertEqual(first_call.kwargs["timeout"], 4)
 
+    @patch('krkn.health_checks.http_health_check_plugin.logging.error')
     @patch('time.sleep')
-    def test_run_health_check_records_mid_run_failure_and_recovery(self, mock_sleep):
-        """Test healthy -> failed (200 DOWN) -> healthy transition records failure and sets ret_value=3"""
+    def test_run_health_check_records_mid_run_failure_and_recovery(self, mock_sleep, mock_error):
+        """Test healthy -> failed (200 DOWN) -> healthy transition logs cause, records failure, and sets ret_value=3"""
         mock_session = MagicMock()
         responses = [
             MagicMock(status_code=200, text="READY"),
@@ -708,6 +709,8 @@ class TestHttpHealthCheckPlugin(unittest.TestCase):
         telemetry = self.health_check_queue.get()
         statuses = [entry.status for entry in telemetry]
         self.assertEqual(statuses, [True, False, True])
+        mock_error.assert_called_once()
+        self.assertIn("did not contain 'READY'", mock_error.call_args.args[0])
 
     @patch('time.sleep')
     def test_run_health_check_tracks_same_url_checks_independently(self, mock_sleep):
@@ -750,23 +753,28 @@ class TestHttpHealthCheckPlugin(unittest.TestCase):
             self.assertEqual(call.args[0], "HEAD")
 
     def test_invalid_config_raises_before_making_requests(self):
-        """Test invalid method/timeout fails upfront via ValueError instead of returning HTTP 500"""
+        """Test invalid method or conflicting auth+bearer_token fails upfront even when non-blocking"""
         mock_session = self._make_mock_session()
         self.plugin.http_session = mock_session
 
-        bad_config = {"exit_on_failure": True, "config": [{"url": "http://example.com", "method": "POST"}]}
-
-        with self.assertRaises(ValueError):
-            self.plugin.run_once(bad_config)
-        mock_session.get.assert_not_called()
-        mock_session.request.assert_not_called()
-
-        with self.assertRaises(ValueError):
-            self.plugin.run_health_check(bad_config, self.health_check_queue)
-        self.assertEqual(self.plugin.get_return_value(), 3)
-        self.assertEqual(self.health_check_queue.get(), [])
-        mock_session.get.assert_not_called()
-        mock_session.request.assert_not_called()
+        for bad_config in [
+            {"exit_on_failure": False, "config": [{"url": "http://example.com", "method": "POST"}]},
+            {
+                "exit_on_failure": False,
+                "config": [{"url": "http://example.com", "auth": "user,pass", "bearer_token": "tok"}],
+            },
+        ]:
+            with self.subTest(bad_config=bad_config):
+                self.plugin.set_return_value(0)
+                q = queue.Queue()
+                with self.assertRaises(ValueError):
+                    self.plugin.run_once(bad_config)
+                with self.assertRaises(ValueError):
+                    self.plugin.run_health_check(bad_config, q)
+                self.assertEqual(self.plugin.get_return_value(), 3)
+                self.assertEqual(q.get(), [])
+                mock_session.get.assert_not_called()
+                mock_session.request.assert_not_called()
 
 
 class TestHttpHealthCheckPluginFactory(unittest.TestCase):

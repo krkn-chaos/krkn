@@ -290,9 +290,15 @@ class HttpHealthCheckPlugin(AbstractHealthCheckPlugin):
                 _pick_option(check_config, config, "body_contains"), method
             )
             raw_status = _pick_option(check_config, config, "expected_status")
+            auth = _parse_auth(check_config.get("auth"))
+            bearer_token = check_config.get("bearer_token")
+            if auth is not None and bearer_token:
+                raise ValueError(
+                    "cannot configure both 'auth' and 'bearer_token' for the same endpoint"
+                )
             opts = {
-                "auth": _parse_auth(check_config.get("auth")),
-                "headers": _build_headers(raw_headers, check_config.get("bearer_token")),
+                "auth": auth,
+                "headers": _build_headers(raw_headers, bearer_token),
                 "verify_url": _parse_verify_url(check_config.get("verify_url")),
                 "timeout": _normalize_timeout(_pick_option(check_config, config, "timeout")),
                 "method": method,
@@ -437,16 +443,8 @@ class HttpHealthCheckPlugin(AbstractHealthCheckPlugin):
             prepared_checks = self._prepare_checks(config)
         except ValueError as e:
             logging.error(f"Invalid HTTP health check configuration: {e}")
-            raw_checks = [
-                cfg for cfg in (config.get("config") or [])
-                if isinstance(cfg, dict) and str(cfg.get("url") or "").strip()
-            ]
-            should_exit = (
-                section_exit_on_failure
-                if section_exit_on_failure is not None
-                else any(cfg.get("exit_on_failure", False) for cfg in raw_checks)
-            )
-            if should_exit and self.ret_value == 0:
+            # Always fail the run on misconfiguration, even when exit_on_failure is False.
+            if self.ret_value == 0:
                 self.ret_value = 3
             telemetry_queue.put([])
             raise
@@ -474,6 +472,21 @@ class HttpHealthCheckPlugin(AbstractHealthCheckPlugin):
                     self.ret_value = 3
 
                 prev = health_check_tracker.get(idx)
+                if (
+                    not response["status"]
+                    and response.get("error")
+                    and (
+                        prev is None
+                        or response["status"] != prev["status"]
+                        or response["status_code"] != prev["status_code"]
+                    )
+                ):
+                    log_fn = logging.error if should_exit else logging.warning
+                    log_fn(
+                        f"HTTP health check failed for {url} "
+                        f"(status {response['status_code']}): {response['error']}"
+                    )
+
                 if prev is None:
                     health_check_tracker[idx] = {
                         "url": url,
