@@ -24,7 +24,7 @@ from krkn.summarized_reports.transform import (
     _extract_scenario_params,
     _extract_vmi_pvc_targets,
     _extract_vmi_name,
-    _scenario_score_rows,
+    scenario_score_rows,
     format_window,
 )
 
@@ -807,7 +807,7 @@ def build_chaos_report_html(chaos_output: dict, output_path: str) -> str:
                 [[_h(s["name"]), _h(s.get("severity", "unknown")), _html_badge("FAIL", False)] for s in failed],
             ))
 
-    score_rows, total_weight = _scenario_score_rows(chaos_output, resiliency)
+    score_rows, total_weight = scenario_score_rows(chaos_output, resiliency)
     if score_rows:
         rows = []
         for name, score, weight in score_rows:

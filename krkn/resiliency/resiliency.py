@@ -299,7 +299,7 @@ class Resiliency:
 
         # A filename can only identify a missing score for a single execution.
         for name, items in items_by_name.items():
-            reports = reports_by_name[name]
+            reports = reports_by_name.get(name, [])
             if len(items) != 1 or len(reports) != 1:
                 continue
             item = items[0]

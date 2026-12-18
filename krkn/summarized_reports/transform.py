@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 from collections import Counter
 from datetime import datetime
 from xml.sax.saxutils import escape as _xml_escape
@@ -328,7 +329,7 @@ def _dedupe_alerts(alerts):
     return unique
 
 
-def _scenario_score_rows(chaos_output: dict, resiliency: dict):
+def scenario_score_rows(chaos_output: dict, resiliency: dict):
     """Return score rows and a total only for a verifiable calculation."""
     details = chaos_output.get("resiliency_report", {}).get("scenarios") or []
     scores = resiliency.get("scenarios", {})
@@ -825,13 +826,19 @@ def build_chaos_report(chaos_output: dict) -> str:
                 for slo in failed:
                     lines.append(f"      FAIL  [{slo.get('severity', 'unknown'):<8}]  {slo['name']}")
 
-    score_rows, total_weight = _scenario_score_rows(chaos_output, resiliency)
+    score_rows, total_weight = scenario_score_rows(chaos_output, resiliency)
     for scenario_name, score, weight in score_rows:
         lines.append(f"  {scenario_name:<28} : {score} / 100 (weight: {weight}x)")
 
     if total_weight is not None:
         terms = " + ".join(f"{score}×{weight}" for _, score, weight in score_rows)
         lines.append(f"  Calculation: ({terms}) ÷ {total_weight} = {resiliency['resiliency_score']}")
+    elif score_rows:
+        # The runner always builds text first. Warn once even when also exporting PDF/HTML.
+        logging.warning(
+            "Cannot verify the weighted resiliency score from scenario execution data. "
+            "Omitting the calculation from summarized reports."
+        )
 
     overall_score = resiliency.get("resiliency_score", "N/A")
     lines.append(f"  Overall Score                : {overall_score} / 100")
@@ -1465,7 +1472,7 @@ def build_chaos_report_pdf(chaos_output: dict, output_path: str) -> str:
                 [[s["name"], s.get("severity", "unknown"), _badge("FAIL", False)] for s in failed],
             ))
 
-    score_rows, total_weight = _scenario_score_rows(chaos_output, resiliency)
+    score_rows, total_weight = scenario_score_rows(chaos_output, resiliency)
     if score_rows:
         rows = []
         for name, score, weight in score_rows:

@@ -97,6 +97,40 @@ class TestRepeatedScenarioScores(unittest.TestCase):
             [item["resiliency_report"] for item in data["scenarios"]],
         )
 
+    def test_decode_missing_scenarios_preserves_input(self):
+        data = {"run_uuid": "legacy"}
+        decoded = decode_chaos_telemetry(data)
+        self.assertEqual(decoded.scenarios, [])
+        self.assertEqual(decoded.run_uuid, "legacy")
+        self.assertNotIn("scenarios", data)
+
+    def test_decode_rejects_invalid_scenarios(self):
+        for invalid in (None, {}, "", False):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(
+                    Exception, "scenarios param must be a list"
+                ):
+                    decode_chaos_telemetry({"scenarios": invalid})
+        with self.assertRaises(TypeError):
+            decode_chaos_telemetry({"scenarios": [None]})
+
+    @patch("krkn.telemetry_helpers.ChaosRunTelemetry")
+    def test_decode_rejects_count_drift_before_attaching_scores(self, constructor):
+        data = self.score_windows()["telemetry"]
+        scenario = ScenarioTelemetry()
+        constructor.return_value.scenarios = [scenario]
+        with self.assertRaisesRegex(ValueError, "scenario count"):
+            decode_chaos_telemetry(data)
+        self.assertFalse(hasattr(scenario, "resiliency_report"))
+
+    @patch("krkn.telemetry_helpers.ChaosRunTelemetry")
+    def test_decode_without_compact_reports_needs_no_pairing(self, constructor):
+        data = self.score_windows()["telemetry"]
+        for item in data["scenarios"]:
+            del item["resiliency_report"]
+        constructor.return_value.scenarios = []
+        self.assertIs(decode_chaos_telemetry(data), constructor.return_value)
+
     def test_object_scores_in_reverse_order(self):
         data = self.score_windows(objects=True, reverse=True)["telemetry"]
         scores = [s["resiliency_report"]["resiliency_score"] for s in data["scenarios"]]
@@ -214,13 +248,16 @@ class TestRepeatedScenarioScores(unittest.TestCase):
     def test_missing_first_execution_suppresses_partial_calculation(self, build):
         data = self.score_windows()
         del data["resiliency_report"]["scenarios"][0]
-        text = build_chaos_report(data)
+        path = self.directory / "report.html"
+        with self.assertLogs(level="WARNING") as logs:
+            text = build_chaos_report(data)
+            build_chaos_report_html(data, str(path))
+            build_chaos_report_pdf(data, str(self.directory / "report.pdf"))
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("Cannot verify", logs.output[0])
         self.assertIn("75 / 100", text)
         self.assertNotIn("Calculation:", text)
-        path = self.directory / "report.html"
-        build_chaos_report_html(data, str(path))
         self.assertNotIn("Total weight:", path.read_text())
-        build_chaos_report_pdf(data, str(self.directory / "report.pdf"))
         paragraphs = [
             p.getPlainText() for p in build.call_args.args[0] if hasattr(p, "getPlainText")
         ]
@@ -246,7 +283,9 @@ class TestRepeatedScenarioScores(unittest.TestCase):
         self.assertNotIn("Calculation:", build_chaos_report(data))
 
     def test_text_calculation_includes_both_windows(self):
-        report = build_chaos_report(self.score_windows())
+        data = self.score_windows()
+        with self.assertNoLogs(level="WARNING"):
+            report = build_chaos_report(data)
         self.assertIn("(0×1.0 + 100×3.0) ÷ 4.0 = 75", report)
         self.assertEqual(report.count("(weight: "), 2)
 
