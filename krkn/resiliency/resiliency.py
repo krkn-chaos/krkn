@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime
 import logging
 import os
+from collections import defaultdict
 from typing import Dict, List, Any, Optional, Tuple
 
 import yaml
@@ -272,18 +273,16 @@ class Resiliency:
 
     def attach_compact_to_telemetry(self, chaos_telemetry: ChaosRunTelemetry) -> None:
         """Embed per-scenario compact resiliency reports into a ChaosRunTelemetry instance."""
-        score_map = {
-            rep["name"]: self.compact_breakdown(rep) for rep in self.scenario_reports
-        }
+        reports_by_name = defaultdict(list)
+        for report in self.scenario_reports:
+            reports_by_name[report["name"]].append(report)
+
         new_scenarios = []
+        items_by_name = defaultdict(list)
         for item in getattr(chaos_telemetry, "scenarios", []):
             if isinstance(item, dict):
-                name = item.get("scenario")
-                if name in score_map:
-                    item["resiliency_report"] = score_map[name]
-                new_scenarios.append(item)
+                item_dict = item
             else:
-                name = getattr(item, "scenario", None)
                 try:
                     item_dict = dataclasses.asdict(item)
                 except Exception:
@@ -292,9 +291,20 @@ class Resiliency:
                         for k in dir(item)
                         if not k.startswith("__") and not callable(getattr(item, k))
                     }
-                if name in score_map:
-                    item_dict["resiliency_report"] = score_map[name]
-                new_scenarios.append(item_dict)
+                # asdict omits the dynamic attribute set by add_scenario_reports.
+                if hasattr(item, "resiliency_report"):
+                    item_dict["resiliency_report"] = item.resiliency_report
+            new_scenarios.append(item_dict)
+            items_by_name[item_dict.get("scenario")].append(item_dict)
+
+        # A filename can only identify a missing score for a single execution.
+        for name, items in items_by_name.items():
+            reports = reports_by_name.get(name, [])
+            if len(items) != 1 or len(reports) != 1:
+                continue
+            item = items[0]
+            if "resiliency_score" not in (item.get("resiliency_report") or {}):
+                item["resiliency_report"] = self.compact_breakdown(reports[0])
         chaos_telemetry.scenarios = new_scenarios
 
     def add_scenario_reports(
