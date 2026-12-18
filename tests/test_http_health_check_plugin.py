@@ -569,6 +569,205 @@ class TestHttpHealthCheckPlugin(unittest.TestCase):
 
         mock_sleep.assert_called_with(5)
 
+    def test_make_request_head_method_and_custom_expected_status(self):
+        """Test HEAD method and custom expected_status codes in make_request"""
+        mock_session = MagicMock()
+        mock_response = MagicMock(status_code=204, text="")
+        mock_session.request.return_value = mock_response
+        self.plugin.http_session = mock_session
+
+        result = self.plugin.make_request(
+            "http://example.com/ready",
+            method="head",
+            expected_status=[200, 204],
+            timeout=5,
+        )
+
+        self.assertTrue(result["status"])
+        self.assertEqual(result["status_code"], 204)
+        mock_session.request.assert_called_once_with(
+            "HEAD",
+            "http://example.com/ready",
+            auth=None,
+            headers=None,
+            verify=True,
+            timeout=5,
+        )
+
+    def test_make_request_rejects_unsupported_methods_and_invalid_options(self):
+        """Test invalid methods (including POST), floats in expected_status, HEAD+body_contains, and bad timeout"""
+        self.plugin.http_session = self._make_mock_session()
+
+        for bad_kwargs in [
+            {"method": "POST"},
+            {"method": "TRACE"},
+            {"expected_status": [200.9]},
+            {"expected_status": 200.5},
+            {"expected_status": True},
+            {"expected_status": 999},
+            {"method": "HEAD", "body_contains": "ok"},
+            {"timeout": 0},
+            {"timeout": -1},
+            {"timeout": True},
+            {"timeout": float("nan")},
+        ]:
+            with self.subTest(bad_kwargs=bad_kwargs):
+                with self.assertRaises(ValueError):
+                    self.plugin.make_request("http://example.com", **bad_kwargs)
+
+    def test_make_request_body_contains_pass_and_fail(self):
+        """Test response body substring validation preserves real HTTP status code"""
+        mock_session = MagicMock()
+        mock_session.get.side_effect = [
+            MagicMock(status_code=200, text='{"status":"READY"}'),
+            MagicMock(status_code=200, text='{"status":"DOWN"}'),
+        ]
+        self.plugin.http_session = mock_session
+
+        ok_res = self.plugin.make_request("http://example.com", body_contains="READY")
+        self.assertTrue(ok_res["status"])
+        self.assertEqual(ok_res["status_code"], 200)
+
+        fail_res = self.plugin.make_request("http://example.com", body_contains="READY")
+        self.assertFalse(fail_res["status"])
+        self.assertEqual(fail_res["status_code"], 200)
+        self.assertIn("READY", fail_res["error"])
+
+    def test_run_once_merges_section_and_check_headers_and_preserves_failure(self):
+        """Test run_once merges headers + bearer_token and does not overwrite a same-URL failure"""
+        mock_session = MagicMock()
+        mock_session.get.side_effect = [
+            MagicMock(status_code=200, text="DOWN"),
+            MagicMock(status_code=200, text="OK"),
+        ]
+        self.plugin.http_session = mock_session
+
+        result = self.plugin.run_once(
+            {
+                "timeout": 4,
+                "headers": {"Accept": "application/json", "X-Shared": "base", "X-Empty": None},
+                "config": [
+                    {
+                        "url": "http://example.com/health",
+                        "headers": {"X-Check": "first"},
+                        "bearer_token": "tok-1",
+                        "body_contains": "READY",
+                    },
+                    {
+                        "url": "http://example.com/health",
+                        "headers": {"X-Check": "second"},
+                    },
+                ],
+            }
+        )
+
+        self.assertFalse(result["passed"])
+        self.assertEqual(len(result["failures"]), 1)
+        self.assertFalse(result["details"]["http://example.com/health"]["passed"])
+
+        first_call = mock_session.get.call_args_list[0]
+        self.assertEqual(
+            first_call.kwargs["headers"],
+            {
+                "Accept": "application/json",
+                "X-Shared": "base",
+                "X-Check": "first",
+                "Authorization": "Bearer tok-1",
+            },
+        )
+        self.assertEqual(first_call.kwargs["timeout"], 4)
+
+    @patch('time.sleep')
+    def test_run_health_check_records_mid_run_failure_and_recovery(self, mock_sleep):
+        """Test healthy -> failed (200 DOWN) -> healthy transition records failure and sets ret_value=3"""
+        mock_session = MagicMock()
+        responses = [
+            MagicMock(status_code=200, text="READY"),
+            MagicMock(status_code=200, text="DOWN"),
+            MagicMock(status_code=200, text="READY"),
+        ]
+
+        def get_side_effect(*args, **kwargs):
+            self.plugin.current_iterations += 1
+            return responses.pop(0)
+
+        mock_session.get.side_effect = get_side_effect
+        self.plugin.http_session = mock_session
+        self.plugin.iterations = 3
+
+        self.plugin.run_health_check(
+            {
+                "interval": 0.01,
+                "exit_on_failure": True,
+                "config": [{"url": "http://example.com", "body_contains": "READY"}],
+            },
+            self.health_check_queue,
+        )
+
+        self.assertEqual(self.plugin.get_return_value(), 3)
+        telemetry = self.health_check_queue.get()
+        statuses = [entry.status for entry in telemetry]
+        self.assertEqual(statuses, [True, False, True])
+
+    @patch('time.sleep')
+    def test_run_health_check_tracks_same_url_checks_independently(self, mock_sleep):
+        """Test two checks on the same URL with different methods/conditions track separately"""
+        mock_session = MagicMock()
+        call_count = [0]
+
+        def request_side_effect(*args, **kwargs):
+            return MagicMock(status_code=204, text="")
+
+        def get_side_effect(*args, **kwargs):
+            call_count[0] += 1
+            self.plugin.current_iterations += 1
+            return MagicMock(status_code=200, text="DOWN" if call_count[0] == 1 else "READY")
+
+        mock_session.request.side_effect = request_side_effect
+        mock_session.get.side_effect = get_side_effect
+        self.plugin.http_session = mock_session
+        self.plugin.iterations = 2
+
+        self.plugin.run_health_check(
+            {
+                "interval": 0.01,
+                "only_failures": True,
+                "config": [
+                    {"url": "http://example.com", "method": "HEAD", "expected_status": 204},
+                    {"url": "http://example.com", "method": "GET", "body_contains": "READY"},
+                ],
+            },
+            self.health_check_queue,
+        )
+
+        telemetry = self.health_check_queue.get()
+        self.assertEqual(len(telemetry), 1)
+        self.assertFalse(telemetry[0].status)
+        self.assertEqual(telemetry[0].status_code, "200")
+        self.assertEqual(mock_session.request.call_count, 2)
+        self.assertEqual(mock_session.get.call_count, 2)
+        for call in mock_session.request.call_args_list:
+            self.assertEqual(call.args[0], "HEAD")
+
+    def test_invalid_config_raises_before_making_requests(self):
+        """Test invalid method/timeout fails upfront via ValueError instead of returning HTTP 500"""
+        mock_session = self._make_mock_session()
+        self.plugin.http_session = mock_session
+
+        bad_config = {"exit_on_failure": True, "config": [{"url": "http://example.com", "method": "POST"}]}
+
+        with self.assertRaises(ValueError):
+            self.plugin.run_once(bad_config)
+        mock_session.get.assert_not_called()
+        mock_session.request.assert_not_called()
+
+        with self.assertRaises(ValueError):
+            self.plugin.run_health_check(bad_config, self.health_check_queue)
+        self.assertEqual(self.plugin.get_return_value(), 3)
+        self.assertEqual(self.health_check_queue.get(), [])
+        mock_session.get.assert_not_called()
+        mock_session.request.assert_not_called()
+
 
 class TestHttpHealthCheckPluginFactory(unittest.TestCase):
     """Test factory-specific functionality"""
