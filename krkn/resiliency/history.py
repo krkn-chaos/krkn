@@ -122,8 +122,9 @@ def parse_history_window(
 ) -> Optional[HistoryWindow]:
     """Parse and validate historical resiliency CLI options.
 
-    Returns a :class:`HistoryWindow` when any window option was provided, or
-    ``None`` when none were supplied (normal chaos run).
+    Returns a :class:`HistoryWindow` when a valid window option is provided,
+    or ``None`` when no window options are supplied and ``resiliency_score_flag``
+    is ``False`` (normal chaos run).
 
     Args:
         past_resiliency_score: Trailing duration string (e.g. '1h', '24h').
@@ -131,10 +132,12 @@ def parse_history_window(
         hist_end_str: Explicit window end datetime string.
         resiliency_score_flag: Must be ``True`` when using ``--start-time``/
             ``--end-time``; set by the ``--resiliency-score`` flag or the
-            ``resiliency-score`` command.
+            ``resiliency-score`` command. When ``True`` without any window
+            options, a :class:`ValueError` is raised.
 
     Raises:
-        ValueError: with a human-readable message when options are invalid.
+        ValueError: with a human-readable message when options are invalid or
+            a window is missing while ``resiliency_score_flag`` is ``True``.
     """
     has_start = hist_start_str is not None
     has_end = hist_end_str is not None

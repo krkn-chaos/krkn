@@ -206,16 +206,19 @@ class TestRunKraken(unittest.TestCase):
         for command, options in invalid_cases:
             with self.subTest(command=command, options=options):
                 with (
+                    patch.dict("os.environ", {}),
                     patch("run_kraken.os.path.isfile", return_value=True),
                     patch("builtins.open", mock_open()),
                     patch("run_kraken.yaml.safe_load", return_value=config),
                     patch("run_kraken.RollbackConfig.register"),
                     patch("run_kraken.KrknKubernetes") as kubecli,
+                    patch("run_kraken.KrknOpenshift") as ocpcli,
                     patch("run_kraken.ScenarioPluginFactory") as scenarios,
                 ):
                     result = main(options, command)
                 self.assertEqual(result, -1)
                 kubecli.assert_not_called()
+                ocpcli.assert_not_called()
                 scenarios.assert_not_called()
 
 
