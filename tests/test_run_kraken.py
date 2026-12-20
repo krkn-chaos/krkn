@@ -195,14 +195,17 @@ class TestRunKraken(unittest.TestCase):
             patch("run_kraken.KrknKubernetes"),
             patch("run_kraken.KrknOpenshift") as ocp,
             patch("run_kraken.KrknTelemetryKubernetes"),
-            patch("run_kraken.KrknTelemetryOpenshift"),
+            patch("run_kraken.KrknTelemetryOpenshift") as telemetry_ocp,
             patch("run_kraken.KrknPrometheus"),
             patch("run_kraken.KrknElastic") as elastic,
             patch("run_kraken.ScenarioPluginFactory") as scenarios,
             patch("run_kraken.HealthCheckFactory") as checks,
             patch("run_kraken.error_collection_handler", create=True) as errors,
         ):
-            ocp.return_value.is_openshift.return_value = False
+            ocp.return_value.is_openshift.return_value = True
+            telemetry_ocp.return_value.collect_cluster_metadata.side_effect = (
+                lambda telemetry: setattr(telemetry, "job_status", True)
+            )
             checks.return_value._should_run_at_timing.return_value = (
                 during_result is not None
             )
