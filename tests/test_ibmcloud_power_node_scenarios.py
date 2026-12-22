@@ -32,7 +32,7 @@ import itertools
 import unittest
 import sys
 import json
-from unittest.mock import MagicMock, patch, Mock
+from unittest.mock import MagicMock, patch, Mock, ANY, call
 
 # Mock paramiko before importing
 sys.modules['paramiko'] = MagicMock()
@@ -185,12 +185,17 @@ class TestIbmCloudPower(unittest.TestCase):
         mock_response = Mock()
         mock_response.status_code = 200
         self.mock_requests.request.return_value = mock_response
+        self.mock_requests.request.reset_mock()
 
         result = self.ibm.delete_instance('pvm-123')
 
-        self.mock_requests.request.assert_called()
-        call_args = self.mock_requests.request.call_args
-        self.assertIn('immediate-shutdown', call_args[1]['data'])
+        self.assertTrue(result)
+        self.mock_requests.request.assert_called_once_with(
+            'DELETE',
+            'https://test.cloud.ibm.com/pcloud/v1/cloud-instances/instance-id/pvm-instances/pvm-123',
+            data=None,
+            headers=self.ibm.headers,
+        )
 
     def test_delete_instance_failure(self):
         """Test deleting instance with failure"""
@@ -608,14 +613,14 @@ class TestIbmCloudPowerNodeScenarios(unittest.TestCase):
 
         # Note: affected_nodes are not appended in reboot scenario based on the code
 
-    def test_node_terminate_scenario_success(self):
-        """Test node terminate scenario successfully"""
+    def test_node_termination_scenario_success(self):
+        """Test node termination scenario successfully"""
         # Configure mock methods
         self.mock_ibm_cloud_instance.get_instance_id.return_value = 'pvm-123'
-        self.mock_ibm_cloud_instance.delete_instance.return_value = None
+        self.mock_ibm_cloud_instance.delete_instance.return_value = True
         self.mock_ibm_cloud_instance.wait_until_deleted.return_value = True
 
-        self.scenario.node_terminate_scenario(
+        self.scenario.node_termination_scenario(
             instance_kill_count=1,
             node='test-node',
             timeout=60,
@@ -624,9 +629,30 @@ class TestIbmCloudPowerNodeScenarios(unittest.TestCase):
 
         # Verify methods were called
         self.mock_ibm_cloud_instance.delete_instance.assert_called_once_with('pvm-123')
-        self.mock_ibm_cloud_instance.wait_until_deleted.assert_called_once()
+        self.mock_ibm_cloud_instance.wait_until_deleted.assert_called_once_with('pvm-123', 60, ANY)
 
-        # Note: affected_nodes are not appended in terminate scenario based on the code
+        # Verify affected node was appended
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 1)
+
+    def test_node_termination_scenario_multiple_kill_count(self):
+        """Test node termination scenario resolves a fresh instance ID per iteration"""
+        self.mock_ibm_cloud_instance.get_instance_id.side_effect = ['pvm-1', 'pvm-2']
+        self.mock_ibm_cloud_instance.delete_instance.return_value = True
+        self.mock_ibm_cloud_instance.wait_until_deleted.return_value = True
+
+        self.scenario.node_termination_scenario(
+            instance_kill_count=2,
+            node='test-node',
+            timeout=60,
+            poll_interval=5
+        )
+
+        self.assertEqual(self.mock_ibm_cloud_instance.get_instance_id.call_count, 2)
+        self.assertEqual(
+            self.mock_ibm_cloud_instance.delete_instance.call_args_list,
+            [call('pvm-1'), call('pvm-2')]
+        )
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 2)
 
     def test_node_scenario_multiple_kill_count(self):
         """Test node scenario with multiple kill count"""
@@ -677,6 +703,57 @@ class TestIbmCloudPowerNodeScenarios(unittest.TestCase):
             timeout=60,
             soft_reboot=False
         )
+
+    def test_node_termination_scenario_exception(self):
+        """Test node termination scenario with exception during operation"""
+        # Configure mock - get_instance_id succeeds but delete_instance fails
+        self.mock_ibm_cloud_instance.get_instance_id.return_value = 'pvm-123'
+        self.mock_ibm_cloud_instance.delete_instance.side_effect = Exception("API Error")
+
+        # Should handle exception gracefully
+        self.scenario.node_termination_scenario(
+            instance_kill_count=1,
+            node='test-node',
+            timeout=60,
+            poll_interval=5
+        )
+
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 0)
+
+    def test_node_termination_scenario_delete_failure(self):
+        """Test node termination scenario when delete_instance returns False"""
+        self.mock_ibm_cloud_instance.get_instance_id.return_value = 'pvm-123'
+        self.mock_ibm_cloud_instance.delete_instance.return_value = False
+
+        with self.assertRaisesRegex(RuntimeError, "Delete command failed"):
+            self.scenario.node_termination_scenario(
+                instance_kill_count=1,
+                node='test-node',
+                timeout=60,
+                poll_interval=5
+            )
+
+        self.mock_ibm_cloud_instance.delete_instance.assert_called_once_with('pvm-123')
+        self.mock_ibm_cloud_instance.wait_until_deleted.assert_not_called()
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 0)
+
+    def test_node_termination_scenario_timeout(self):
+        """Test node termination scenario when wait_until_deleted times out"""
+        self.mock_ibm_cloud_instance.get_instance_id.return_value = 'pvm-123'
+        self.mock_ibm_cloud_instance.delete_instance.return_value = True
+        self.mock_ibm_cloud_instance.wait_until_deleted.return_value = False
+
+        with self.assertRaises(RuntimeError):
+            self.scenario.node_termination_scenario(
+                instance_kill_count=1,
+                node='test-node',
+                timeout=60,
+                poll_interval=5
+            )
+
+        self.mock_ibm_cloud_instance.delete_instance.assert_called_once_with('pvm-123')
+        self.mock_ibm_cloud_instance.wait_until_deleted.assert_called_once_with('pvm-123', 60, ANY)
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 0)
 
 
 if __name__ == '__main__':
