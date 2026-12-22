@@ -424,15 +424,23 @@ class HttpLoadScenarioPlugin(AbstractScenarioPlugin):
         total_rate = sum(m.get("rate", 0) for m in metrics_list)
         total_throughput = sum(m.get("throughput", 0) for m in metrics_list)
         
-        # Average latencies (weighted by request count)
+        # Average latencies (weighted by request count); max and min are the
+        # largest and smallest across the pods that sent requests
         latencies = {}
         if total_requests > 0:
-            for percentile in ["mean", "50th", "95th", "99th", "max", "min"]:
+            for percentile in ["mean", "50th", "95th", "99th"]:
                 weighted_sum = sum(
                     m.get("latencies", {}).get(percentile, 0) * m.get("requests", 0)
                     for m in metrics_list
                 )
                 latencies[percentile] = weighted_sum / total_requests if total_requests > 0 else 0
+            for bound, pick in (("max", max), ("min", min)):
+                values = [
+                    m["latencies"][bound]
+                    for m in metrics_list
+                    if m.get("requests", 0) > 0 and bound in m.get("latencies", {})
+                ]
+                latencies[bound] = pick(values) if values else 0
         
         # Average success rate (weighted by request count)
         total_success = sum(
