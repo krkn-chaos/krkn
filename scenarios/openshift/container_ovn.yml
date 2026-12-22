@@ -3,6 +3,6 @@ scenarios:
   namespace: "openshift-ovn-kubernetes"
   label_selector: "app=ovnkube-node"
   container_name: "ovn-controller"
-  action: 1
+  action: 15
   count: 1
   expected_recovery_time: 120
