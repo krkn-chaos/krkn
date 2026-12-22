@@ -12,9 +12,11 @@ Assisted By: Claude Code
 import unittest
 from unittest.mock import Mock, patch
 
+from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 from krkn_lib.k8s import KrknKubernetes
 from krkn_lib.models.k8s import AffectedNode, AffectedNodeStatus
 
+from krkn.scenario_plugins.node_actions.abstract_node_scenarios import NodeStopIssuedError
 from krkn.scenario_plugins.node_actions.az_node_scenarios import Azure, azure_node_scenarios
 
 
@@ -385,10 +387,10 @@ class TestAzure(unittest.TestCase):
         mock_instance_view = Mock()
         mock_instance_view.statuses = [mock_status_deleting]
 
-        # First call returns deleting, second raises exception (VM deleted)
+        # First call returns deleting, second raises not found (VM deleted)
         azure.compute_client.virtual_machines.instance_view.side_effect = [
             mock_instance_view,
-            Exception("VM not found")
+            ResourceNotFoundError("VM not found")
         ]
 
         mock_affected_node = Mock(spec=AffectedNode)
@@ -419,6 +421,196 @@ class TestAzure(unittest.TestCase):
         result = azure.wait_until_terminated("test-rg", "test-vm", 10, None)
 
         self.assertFalse(result)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_terminated_before_deleting_shows(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """A VM that still reports succeeded right after begin_delete is waited on until it is gone"""
+        azure = Azure()
+
+        mock_status = Mock()
+        mock_status.code = "ProvisioningState/succeeded"
+        mock_instance_view = Mock()
+        mock_instance_view.statuses = [mock_status]
+
+        azure.compute_client.virtual_machines.instance_view.side_effect = [
+            mock_instance_view,
+            mock_instance_view,
+            ResourceNotFoundError("VM not found"),
+        ]
+        mock_affected_node = Mock(spec=AffectedNode)
+
+        result = azure.wait_until_terminated("test-rg", "test-vm", 300, mock_affected_node)
+
+        self.assertIs(result, True)
+        self.assertEqual(azure.compute_client.virtual_machines.instance_view.call_count, 3)
+        mock_affected_node.set_affected_node_status.assert_called_once()
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_terminated_already_gone(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """A VM that is already gone at the first check counts as terminated"""
+        azure = Azure()
+        azure.compute_client.virtual_machines.instance_view.side_effect = ResourceNotFoundError("VM not found")
+
+        result = azure.wait_until_terminated("test-rg", "test-vm", 300, None)
+
+        self.assertIs(result, True)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_terminated_other_error_is_not_deleted(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """An Azure error other than not found does not prove the VM is gone"""
+        azure = Azure()
+        azure.compute_client.virtual_machines.instance_view.side_effect = HttpResponseError("throttled")
+
+        result = azure.wait_until_terminated("test-rg", "test-vm", 30, None)
+
+        self.assertIs(result, False)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_terminated_unexpected_error_propagates(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """An error that isn't from Azure is raised, not retried until the timeout"""
+        azure = Azure()
+        azure.compute_client.virtual_machines.instance_view.side_effect = AttributeError("bad response")
+
+        with self.assertRaises(AttributeError):
+            azure.wait_until_terminated("test-rg", "test-vm", 300, None)
+        self.assertEqual(azure.compute_client.virtual_machines.instance_view.call_count, 1)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_running_reached_on_last_poll(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """A VM that is running at the last poll before the timeout counts as running"""
+        azure = Azure()
+        views = []
+        for code in ("PowerState/starting", "PowerState/starting", "PowerState/running"):
+            status = Mock()
+            status.code = code
+            view = Mock()
+            view.statuses = [Mock(), status]
+            views.append(view)
+        azure.compute_client.virtual_machines.instance_view.side_effect = views
+
+        result = azure.wait_until_running("test-rg", "test-vm", 10, None)
+
+        self.assertIs(result, True)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_stopped_reached_on_last_poll(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """A VM that is stopped at the last poll before the timeout counts as stopped"""
+        azure = Azure()
+        views = []
+        for code in ("PowerState/stopping", "PowerState/stopping", "PowerState/stopped"):
+            status = Mock()
+            status.code = code
+            view = Mock()
+            view.statuses = [Mock(), status]
+            views.append(view)
+        azure.compute_client.virtual_machines.instance_view.side_effect = views
+
+        result = azure.wait_until_stopped("test-rg", "test-vm", 10, None)
+
+        self.assertIs(result, True)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_running_never_sleeps_past_timeout(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """The last poll happens at the timeout, not after it"""
+        azure = Azure()
+        status = Mock()
+        status.code = "PowerState/starting"
+        view = Mock()
+        view.statuses = [Mock(), status]
+        azure.compute_client.virtual_machines.instance_view.return_value = view
+
+        result = azure.wait_until_running("test-rg", "test-vm", 7, None)
+
+        self.assertIs(result, False)
+        self.assertEqual(sum(c.args[0] for c in mock_sleep.call_args_list), 7)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_stopped_never_sleeps_past_timeout(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """The last poll happens at the timeout, not after it"""
+        azure = Azure()
+        status = Mock()
+        status.code = "PowerState/stopping"
+        view = Mock()
+        view.statuses = [Mock(), status]
+        azure.compute_client.virtual_machines.instance_view.return_value = view
+
+        result = azure.wait_until_stopped("test-rg", "test-vm", 7, None)
+
+        self.assertIs(result, False)
+        self.assertEqual(sum(c.args[0] for c in mock_sleep.call_args_list), 7)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_terminated_never_sleeps_past_timeout(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """The last poll happens at the timeout, not after it"""
+        azure = Azure()
+        status = Mock()
+        status.code = "ProvisioningState/deleting"
+        view = Mock()
+        view.statuses = [status]
+        azure.compute_client.virtual_machines.instance_view.return_value = view
+
+        result = azure.wait_until_terminated("test-rg", "test-vm", 7, None)
+
+        self.assertIs(result, False)
+        self.assertEqual(sum(c.args[0] for c in mock_sleep.call_args_list), 7)
+
+    @patch('time.sleep')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_wait_until_running_reached_on_short_last_poll(self, mock_credential, mock_compute, mock_network, mock_logging, mock_sleep):
+        """With a timeout that isn't a multiple of 5, the last poll is at the timeout and still counts"""
+        azure = Azure()
+        views = []
+        for code in ("PowerState/starting", "PowerState/starting", "PowerState/running"):
+            status = Mock()
+            status.code = code
+            view = Mock()
+            view.statuses = [Mock(), status]
+            views.append(view)
+        azure.compute_client.virtual_machines.instance_view.side_effect = views
+
+        result = azure.wait_until_running("test-rg", "test-vm", 7, None)
+
+        self.assertIs(result, True)
+        self.assertEqual([c.args[0] for c in mock_sleep.call_args_list], [5, 2])
 
     @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
     @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
@@ -778,6 +970,121 @@ class TestAzureNodeScenarios(unittest.TestCase):
 
         # Verify sleep was called with the correct duration
         mock_sleep.assert_called_with(120)
+
+    @patch('logging.error')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.Azure')
+    def test_node_start_scenario_fails_when_running_wait_times_out(self, mock_azure_class, mock_info, mock_error):
+        """The scenario fails when the VM never reaches running"""
+        mock_azure = Mock()
+        mock_azure_class.return_value = mock_azure
+        mock_azure.get_instance_id.return_value = ("test-vm", "test-rg")
+        mock_azure.wait_until_running.return_value = False
+
+        scenarios = azure_node_scenarios(self.mock_kubecli, False, self.affected_nodes_status)
+
+        with self.assertRaises(RuntimeError) as ctx:
+            scenarios.node_start_scenario(1, "test-node", 300, 15)
+
+        self.assertIn("Timed out or failed waiting for", str(ctx.exception.__cause__))
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 0)
+
+    @patch('logging.error')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.Azure')
+    def test_node_stop_scenario_fails_when_stopped_wait_times_out(self, mock_azure_class, mock_info, mock_error):
+        """A stop wait timeout fails the scenario with NodeStopIssuedError, since the stop went out"""
+        mock_azure = Mock()
+        mock_azure_class.return_value = mock_azure
+        mock_azure.get_instance_id.return_value = ("test-vm", "test-rg")
+        mock_azure.wait_until_stopped.return_value = False
+
+        scenarios = azure_node_scenarios(self.mock_kubecli, False, self.affected_nodes_status)
+
+        with self.assertRaises(NodeStopIssuedError) as ctx:
+            scenarios.node_stop_scenario(1, "test-node", 300, 15)
+
+        self.assertIn("Timed out or failed waiting for", str(ctx.exception.__cause__))
+
+    @patch('logging.error')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.Azure')
+    def test_node_stop_scenario_failure_before_stop_is_not_stop_issued(self, mock_azure_class, mock_error):
+        """A failure before the stop request goes out is a plain RuntimeError"""
+        mock_azure = Mock()
+        mock_azure_class.return_value = mock_azure
+        mock_azure.get_instance_id.return_value = ("test-vm", "test-rg")
+        mock_azure.stop_instances.side_effect = RuntimeError("Stop failed")
+
+        scenarios = azure_node_scenarios(self.mock_kubecli, False, self.affected_nodes_status)
+
+        with self.assertRaises(RuntimeError) as ctx:
+            scenarios.node_stop_scenario(1, "test-node", 300, 15)
+
+        self.assertNotIsInstance(ctx.exception, NodeStopIssuedError)
+
+    @patch('time.sleep')
+    @patch('logging.error')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.Azure')
+    def test_node_stop_start_scenario_starts_node_after_stop_wait_times_out(self, mock_azure_class, mock_info, mock_error, mock_sleep):
+        """After a stop wait timeout the node is started again and the scenario still fails"""
+        mock_azure = Mock()
+        mock_azure_class.return_value = mock_azure
+        mock_azure.get_instance_id.return_value = ("test-vm", "test-rg")
+        mock_azure.wait_until_stopped.return_value = False
+        mock_azure.wait_until_running.return_value = True
+
+        scenarios = azure_node_scenarios(self.mock_kubecli, False, self.affected_nodes_status)
+
+        with self.assertRaises(NodeStopIssuedError):
+            scenarios.node_stop_start_scenario(1, "test-node", 300, 60, 15)
+
+        mock_azure.start_instances.assert_called_once_with("test-rg", "test-vm")
+
+    @patch('time.sleep')
+    @patch('logging.error')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.Azure')
+    def test_node_stop_start_scenario_starts_when_a_later_stop_fails_before_its_request(self, mock_azure_class, mock_info, mock_error, mock_sleep):
+        """With instance_kill_count 2, a lookup failure after the first stop still starts the VM, as on AWS"""
+        mock_azure = Mock()
+        mock_azure_class.return_value = mock_azure
+        mock_azure.get_instance_id.side_effect = [
+            ("test-vm", "test-rg"),
+            Exception("lookup failed"),
+            ("test-vm", "test-rg"),
+            ("test-vm", "test-rg"),
+        ]
+        mock_azure.wait_until_stopped.return_value = True
+        mock_azure.wait_until_running.return_value = True
+
+        scenarios = azure_node_scenarios(self.mock_kubecli, False, self.affected_nodes_status)
+
+        with self.assertRaises(NodeStopIssuedError):
+            scenarios.node_stop_start_scenario(2, "test-node", 300, 60, 15)
+
+        mock_azure.stop_instances.assert_called_once_with("test-rg", "test-vm")
+        self.assertEqual(mock_azure.start_instances.call_count, 2)
+
+    @patch('time.sleep')
+    @patch('logging.error')
+    @patch('logging.info')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.Azure')
+    def test_node_termination_scenario_fails_when_terminated_wait_times_out(self, mock_azure_class, mock_info, mock_error, mock_sleep):
+        """The scenario fails when the VM is not deleted in time"""
+        mock_azure = Mock()
+        mock_azure_class.return_value = mock_azure
+        mock_azure.get_instance_id.return_value = ("test-vm", "test-rg")
+        mock_azure.wait_until_terminated.return_value = False
+        self.mock_kubecli.list_nodes.return_value = ["other-node"]
+
+        scenarios = azure_node_scenarios(self.mock_kubecli, False, self.affected_nodes_status)
+
+        with self.assertRaises(RuntimeError) as ctx:
+            scenarios.node_termination_scenario(1, "test-node", 300, 15)
+
+        self.assertIn("Timed out or failed waiting for", str(ctx.exception.__cause__))
+        self.assertEqual(len(self.affected_nodes_status.affected_nodes), 0)
 
 
 if __name__ == "__main__":
