@@ -788,5 +788,99 @@ class TestFinalizeAndSave(unittest.TestCase):
         self.assertIn("resiliency_score", summary)
 
 
+class TestResiliencyPlaceholderFormatting(unittest.TestCase):
+    """Test cases for SLO description placeholder substitution in Resiliency."""
+
+    def setUp(self):
+        alerts_data = [
+            {
+                "expr": "etcd_fsync > 0.01",
+                "severity": "critical",
+                "description": "99th etcd fsync on {{$labels.pod}} > 10ms ({{$value}}s)",
+            },
+            {
+                "expr": "up == 0",
+                "severity": "warning",
+                "description": "{{$labels.node}}/{{$labels.job}} down",
+            },
+        ]
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.yaml', delete=False) as f:
+            import yaml
+            yaml.dump(alerts_data, f)
+            self.temp_file = f.name
+        self.res = Resiliency(alerts_yaml_path=self.temp_file)
+        self.mock_prom = Mock()
+
+    def tearDown(self):
+        if os.path.exists(self.temp_file):
+            os.unlink(self.temp_file)
+
+    def test_get_scenario_slo_details_renders_failing_slos_and_preserves_merge_keys(self):
+        """Failing templated SLOs render per scenario while canonical keys merge across scenarios."""
+        def scenario_one_queries(expr, start_time, end_time):
+            if "etcd_fsync" in expr:
+                return [{"metric": {"pod": "etcd-0"}, "values": [[1, "0.025"]]}]
+            return [{"metric": {"node": "worker-1", "job": "kubelet"}, "values": [[1, "0"]]}]
+
+        def scenario_two_queries(expr, start_time, end_time):
+            if "etcd_fsync" in expr:
+                return [{"metric": {"pod": "etcd-1"}, "values": [[1, "0.040"]]}]
+            return [{"metric": {"node": "worker-2", "job": "kubelet"}, "values": [[1, "1"]]}]
+
+        start = datetime.datetime(2026, 1, 1, 0, 0, 0)
+        end = datetime.datetime(2026, 1, 1, 0, 5, 0)
+
+        self.mock_prom.process_prom_query_in_range.side_effect = scenario_one_queries
+        self.res.add_scenario_report(
+            scenario_name="scenario_1",
+            prom_cli=self.mock_prom,
+            start_time=start,
+            end_time=end,
+        )
+
+        self.mock_prom.process_prom_query_in_range.side_effect = scenario_two_queries
+        self.res.add_scenario_report(
+            scenario_name="scenario_2",
+            prom_cli=self.mock_prom,
+            start_time=start,
+            end_time=end,
+        )
+
+        self.res.finalize_report(
+            prom_cli=self.mock_prom,
+            total_start_time=start,
+            total_end_time=end,
+        )
+
+        summary = self.res.get_summary()
+        self.assertEqual(summary["total_slos"], 2)
+        self.assertEqual(summary["passed_slos"], 0)
+
+        details = self.res.get_scenario_slo_details()
+        s1_slos = {d["name"]: d for d in details[0]["slo_details"]}
+        self.assertIn("99th etcd fsync on etcd-0 > 10ms (0.025s)", s1_slos)
+        self.assertEqual(s1_slos["99th etcd fsync on etcd-0 > 10ms (0.025s)"]["severity"], "critical")
+        self.assertFalse(s1_slos["99th etcd fsync on etcd-0 > 10ms (0.025s)"]["passed"])
+        self.assertIn("{{$labels.node}}/{{$labels.job}} down", s1_slos)
+        self.assertTrue(s1_slos["{{$labels.node}}/{{$labels.job}} down"]["passed"])
+
+        s2_slos = {d["name"]: d for d in details[1]["slo_details"]}
+        self.assertIn("99th etcd fsync on etcd-1 > 10ms (0.040s)", s2_slos)
+        self.assertIn("worker-2/kubelet down", s2_slos)
+        self.assertEqual(s2_slos["worker-2/kubelet down"]["severity"], "warning")
+        self.assertFalse(s2_slos["worker-2/kubelet down"]["passed"])
+
+    def test_get_scenario_slo_details_ignores_display_name_when_passed_true(self):
+        canonical = "99th etcd fsync on {{$labels.pod}} > 10ms ({{$value}}s)"
+        self.res.scenario_reports = [{
+            "name": "scenario_1",
+            "slo_results": {canonical: True},
+            "slo_display_names": {canonical: "stale failure string"},
+        }]
+        details = self.res.get_scenario_slo_details()
+        self.assertEqual(details[0]["slo_details"][0]["name"], canonical)
+        self.assertTrue(details[0]["slo_details"][0]["passed"])
+
+
 if __name__ == '__main__':
     unittest.main()

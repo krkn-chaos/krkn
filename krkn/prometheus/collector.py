@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 
 from krkn_lib.prometheus.krkn_prometheus import KrknPrometheus
 
@@ -27,6 +28,85 @@ from krkn_lib.prometheus.krkn_prometheus import KrknPrometheus
 # -----------------------------------------------------------------------------
 # SLO evaluation helpers (used by krkn.resiliency)
 # -----------------------------------------------------------------------------
+
+
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*(?:\$labels\.([\w\-]+)|(\$value))\s*\}\}")
+
+
+def _extract_sample_for_formatting(
+    prometheus_result: Any,
+) -> Optional[Tuple[Dict[str, Any], Optional[str]]]:
+    """Select the violating series and sample value (falling back to first sample)."""
+    if not isinstance(prometheus_result, list):
+        return None
+
+    for series in prometheus_result:
+        if not isinstance(series, dict):
+            continue
+        if "values" in series and isinstance(series["values"], list):
+            for sample in series["values"]:
+                if isinstance(sample, (list, tuple)) and len(sample) >= 2:
+                    try:
+                        if float(sample[1]) > 0:
+                            return series, str(sample[1])
+                    except (TypeError, ValueError):
+                        continue
+        elif "value" in series and isinstance(series["value"], (list, tuple)) and len(series["value"]) >= 2:
+            val = series["value"][1]
+            try:
+                if float(val) != 0:
+                    return series, str(val)
+            except (TypeError, ValueError):
+                return series, None if val is None else str(val)
+
+    metric_fallback: Optional[Dict[str, Any]] = None
+    for series in prometheus_result:
+        if not isinstance(series, dict):
+            continue
+        if "values" in series and isinstance(series["values"], list):
+            for sample in series["values"]:
+                if isinstance(sample, (list, tuple)) and len(sample) >= 2 and sample[1] is not None:
+                    return series, str(sample[1])
+        elif "value" in series and isinstance(series["value"], (list, tuple)) and len(series["value"]) >= 2:
+            if series["value"][1] is not None:
+                return series, str(series["value"][1])
+        if metric_fallback is None and isinstance(series.get("metric"), dict):
+            metric_fallback = series
+
+    if metric_fallback is not None:
+        return metric_fallback, None
+
+    return None
+
+
+def format_prometheus_description(description: str, prometheus_result: Any) -> str:
+    """Render ``{{$labels.*}}`` and ``{{$value}}`` placeholders from a PromQL result.
+
+    Supports both range-query (``values``) and instant-query (``value``) payloads,
+    preferring the first violating series/sample when available and leaving
+    unresolved placeholders intact.
+    """
+    if not isinstance(description, str) or "{{" not in description or not prometheus_result:
+        return description
+
+    extracted = _extract_sample_for_formatting(prometheus_result)
+    if extracted is None:
+        return description
+
+    series, sample_value = extracted
+    metric = series.get("metric")
+
+    def _replace_match(match: re.Match[str]) -> str:
+        label_key, value_token = match.group(1), match.group(2)
+        if label_key is not None:
+            if isinstance(metric, dict) and label_key in metric and metric[label_key] is not None:
+                return str(metric[label_key])
+            return match.group(0)
+        if value_token is not None and sample_value is not None:
+            return sample_value
+        return match.group(0)
+
+    return _PLACEHOLDER_RE.sub(_replace_match, description)
 
 
 def slo_passed(prometheus_result: List[Any]) -> Optional[bool]:
@@ -59,6 +139,7 @@ def evaluate_slos(
     start_time: datetime.datetime,
     end_time: datetime.datetime,
     max_workers: int = 10,
+    rendered_names: Optional[Dict[str, str]] = None,
 ) -> Dict[str, bool]:
     """Evaluate a list of SLO expressions against Prometheus in parallel.
 
@@ -69,6 +150,8 @@ def evaluate_slos(
         end_time: End timestamp.
         max_workers: Maximum number of concurrent PromQL queries. Clamped to
             a minimum of 1.
+        rendered_names: Optional dict populated with ``canonical_name -> formatted_name``
+            for failing SLOs whose description placeholders were substituted.
     Returns:
         Mapping name -> bool indicating pass status.
         True means good we passed the SLO test otherwise failed the SLO
@@ -80,7 +163,7 @@ def evaluate_slos(
 
     logging.info("Evaluating %d SLOs over window %s – %s", len(slo_list), start_time, end_time)
 
-    def _eval_single(slo: Dict[str, Any]) -> tuple[str, bool]:
+    def _eval_single(slo: Dict[str, Any]) -> Tuple[str, bool, Optional[str]]:
         try:
             expr = slo["expr"]
             name = slo["name"]
@@ -97,24 +180,34 @@ def evaluate_slos(
             passed = slo_passed(response)
             if passed is None:
                 logging.debug("SLO '%s' query returned no data; assuming pass.", name)
-                return name, True
-            return name, passed
+                return name, True, None
+            if passed is False:
+                rendered = format_prometheus_description(name, response)
+                return name, False, (rendered if rendered != name else None)
+            return name, passed, None
         except Exception as exc:
             logging.error("PromQL query failed for SLO '%s': %s", name, exc)
-            return name, False
+            return name, False, None
 
     worker_count = min(len(slo_list), max(1, max_workers))
     with ThreadPoolExecutor(max_workers=worker_count) as pool:
         futures = {pool.submit(_eval_single, slo): slo for slo in slo_list}
         for future in as_completed(futures):
             try:
-                name, passed = future.result()
+                name, passed, rendered = future.result()
                 results[name] = passed
+                if rendered_names is not None:
+                    if rendered is not None:
+                        rendered_names[name] = rendered
+                    else:
+                        rendered_names.pop(name, None)
             except Exception as exc:
                 slo = futures[future]
                 slo_name = slo.get("name", "<unknown>")
                 logging.error("Unexpected error evaluating SLO '%s': %s",
                               slo_name, exc)
                 results[slo_name] = False
+                if rendered_names is not None:
+                    rendered_names.pop(slo_name, None)
 
     return results

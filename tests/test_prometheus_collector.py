@@ -28,7 +28,7 @@ import unittest
 from unittest.mock import Mock, patch, MagicMock
 from concurrent.futures import ThreadPoolExecutor
 
-from krkn.prometheus.collector import slo_passed, evaluate_slos
+from krkn.prometheus.collector import slo_passed, evaluate_slos, format_prometheus_description
 
 
 class TestSLOPassed(unittest.TestCase):
@@ -628,6 +628,167 @@ class TestEvaluateSLOs(unittest.TestCase):
         self.assertEqual(len(results), 2)
         self.assertTrue(results["slo_a"])
         self.assertTrue(results["slo_b"])
+
+    def test_evaluate_slos_populates_rendered_names_only_for_failing_templated_slos(self):
+        """rendered_names captures formatted descriptions for failing templated SLOs."""
+        slo_list = [
+            {"name": "{{$labels.pod}} latency {{$value}}s", "expr": "fail_templated"},
+            {"name": "{{$labels.pod}} ok {{$value}}", "expr": "pass_templated"},
+            {"name": "plain failing slo", "expr": "fail_plain"},
+        ]
+
+        def mock_query_side_effect(expr, start_time, end_time):
+            if expr == "fail_templated":
+                return [{"metric": {"pod": "etcd-0"}, "values": [[1, "0"], [2, "0.025"]]}]
+            if expr == "pass_templated":
+                return [{"metric": {"pod": "etcd-1"}, "values": [[1, "0"]]}]
+            return [{"metric": {"pod": "etcd-2"}, "values": [[1, "1"]]}]
+
+        self.mock_prom_cli.process_prom_query_in_range.side_effect = mock_query_side_effect
+        rendered = {}
+
+        results = evaluate_slos(
+            self.mock_prom_cli,
+            slo_list,
+            self.start_time,
+            self.end_time,
+            rendered_names=rendered,
+        )
+
+        self.assertFalse(results["{{$labels.pod}} latency {{$value}}s"])
+        self.assertTrue(results["{{$labels.pod}} ok {{$value}}"])
+        self.assertFalse(results["plain failing slo"])
+        self.assertEqual(
+            rendered,
+            {"{{$labels.pod}} latency {{$value}}s": "etcd-0 latency 0.025s"},
+        )
+
+    def test_evaluate_slos_clears_rendered_name_when_duplicate_slo_later_has_no_rendered_name(self):
+        """A later duplicate evaluation with no rendered name must clear any prior display name."""
+        dup_name = "openshift apiserver cpu usage increased significantly by {{$value}}%"
+        for second_outcome, expected_passed in (("pass", True), ("error", False)):
+            with self.subTest(second_outcome=second_outcome):
+                slo_list = [
+                    {"name": dup_name, "expr": "first_fails"},
+                    {"name": dup_name, "expr": second_outcome},
+                ]
+
+                def mock_query_side_effect(expr, start_time, end_time):
+                    if expr == "first_fails":
+                        return [{"metric": {}, "values": [[1, "9.5"]]}]
+                    if expr == "error":
+                        raise RuntimeError("Prometheus error")
+                    return [{"metric": {}, "values": [[1, "0"]]}]
+
+                self.mock_prom_cli.process_prom_query_in_range.side_effect = mock_query_side_effect
+                rendered = {}
+
+                results = evaluate_slos(
+                    self.mock_prom_cli,
+                    slo_list,
+                    self.start_time,
+                    self.end_time,
+                    max_workers=1,
+                    rendered_names=rendered,
+                )
+
+                self.assertEqual(results[dup_name], expected_passed)
+                self.assertEqual(rendered, {})
+
+
+class TestFormatPrometheusDescription(unittest.TestCase):
+    """Test cases for format_prometheus_description."""
+
+    def test_formats_range_query_placeholders(self):
+        desc = "10 minutes avg. 99th etcd fsync latency on {{$labels.pod}} higher than 10ms. {{$value}}s"
+        result = [{"metric": {"pod": "etcd-master-0"}, "values": [[1700000000, "0.025"]]}]
+        self.assertEqual(
+            format_prometheus_description(desc, result),
+            "10 minutes avg. 99th etcd fsync latency on etcd-master-0 higher than 10ms. 0.025s",
+        )
+
+    def test_formats_instant_query_placeholders(self):
+        desc = "{{$labels.node}}/{{$labels.job}} down (val={{$value}})"
+        result = [{"metric": {"node": "worker-1", "job": "kubelet"}, "value": [1700000000, "1"]}]
+        self.assertEqual(
+            format_prometheus_description(desc, result),
+            "worker-1/kubelet down (val=1)",
+        )
+
+    def test_prefers_violating_series_and_nonzero_sample(self):
+        desc = "Pod {{$labels.pod}} failed with {{$value}}"
+        result = [
+            {"metric": {"pod": "etcd-healthy"}, "values": [[1, "0"], [2, "0"]]},
+            {"metric": {"pod": "etcd-bad"}, "values": [[1, "0"], [2, "18.5"]]},
+        ]
+        self.assertEqual(
+            format_prometheus_description(desc, result),
+            "Pod etcd-bad failed with 18.5",
+        )
+
+    def test_leaves_missing_label_placeholder_intact(self):
+        desc = "{{$labels.namespace}}/{{$labels.pod}} down {{$value}}"
+        result = [{"metric": {"pod": "api-0"}, "value": [1, "1"]}]
+        self.assertEqual(
+            format_prometheus_description(desc, result),
+            "{{$labels.namespace}}/api-0 down 1",
+        )
+
+    def test_handles_whitespace_hyphens_and_backslashes(self):
+        desc = "Alert {{ $labels.pod-name }} value={{ $value }}"
+        result = [{"metric": {"pod-name": "web-1"}, "value": [1, r"1\2"]}]
+        self.assertEqual(
+            format_prometheus_description(desc, result),
+            r"Alert web-1 value=1\2",
+        )
+
+    def test_returns_unchanged_without_placeholders_or_data(self):
+        plain = "Plain description"
+        self.assertEqual(format_prometheus_description(plain, [{"metric": {"pod": "a"}}]), plain)
+        templated = "{{$labels.pod}} down"
+        self.assertEqual(format_prometheus_description(templated, []), templated)
+        self.assertEqual(format_prometheus_description(templated, None), templated)
+
+    def test_fallback_when_no_violating_samples_and_empty_series_first(self):
+        desc = "pod={{$labels.pod}} val={{$value}}"
+        range_with_leading_empty = [
+            {"metric": {"pod": "empty-pod"}, "values": []},
+            {"metric": {"pod": "real-pod"}, "values": [[1, "0"]]},
+        ]
+        self.assertEqual(
+            format_prometheus_description(desc, range_with_leading_empty),
+            "pod=real-pod val=0",
+        )
+        instant_zero = [{"metric": {"pod": "ok-pod"}, "value": [1, "0"]}]
+        self.assertEqual(format_prometheus_description(desc, instant_zero), "pod=ok-pod val=0")
+        metric_only = [{"metric": {"pod": "only-metric"}}]
+        self.assertEqual(
+            format_prometheus_description(desc, metric_only),
+            "pod=only-metric val={{$value}}",
+        )
+
+    def test_malformed_payloads_and_non_numeric_samples(self):
+        desc = "pod={{$labels.pod}} val={{$value}}"
+        for payload in ("not-a-list", ["bad", {}], [{"values": []}]):
+            with self.subTest(payload=payload):
+                self.assertEqual(format_prometheus_description(desc, payload), desc)
+
+        mixed_samples = [
+            "ignored-item",
+            {"metric": {"pod": "p1"}, "values": [[1, "bad"], [2, "0"], [3, "5"]]},
+        ]
+        self.assertEqual(format_prometheus_description(desc, mixed_samples), "pod=p1 val=5")
+
+    def test_does_not_expand_placeholders_inside_label_values(self):
+        desc = "pod={{$labels.pod}} a={{$labels.a}} val={{$value}}"
+        result = [{
+            "metric": {"pod": "bad-{{$value}}", "a": "{{$labels.b}}", "b": "INJECTED"},
+            "value": [1, "42"],
+        }]
+        self.assertEqual(
+            format_prometheus_description(desc, result),
+            "pod=bad-{{$value}} a={{$labels.b}} val=42",
+        )
 
 
 if __name__ == '__main__':
