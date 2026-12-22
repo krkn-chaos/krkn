@@ -147,6 +147,18 @@ health_checks:                                              # HTTP health check 
           bearer_token:                                     # Optional: Bearer token
           auth:                                             # Optional: Basic auth "username,password"
 
+gpu_health_checks:                                          # Physical NVIDIA GPU availability checks
+    interval: 5                                             # Seconds between during samples and post recovery retries
+    request_timeout: 10                                     # Seconds per named check and sample
+    post_recovery_timeout:                                  # Optional seconds per post check; blank checks once
+    run_during: []                                          # Opt in with ["pre", "during", "post"]
+    exit_on_failure: False                                  # Report availability without failing the run
+    only_failures: False                                    # Record both available and unavailable periods
+    config:
+        - name: "inference-gpus"
+          node_selector: "nvidia.com/gpu.product=NVIDIA-L4"
+          gpu_ids: "all"                                    # List UUIDs to require the same devices in every phase
+
 kubevirt_checks:                                            # VMI SSH accessibility checks
     interval: 2                                             # Check interval in seconds
     run_during: []                                           # Disabled by default; use "pre", "during", "post", or a list to enable

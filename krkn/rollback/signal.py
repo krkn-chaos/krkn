@@ -20,7 +20,7 @@ from contextlib import contextmanager
 
 from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 
-from krkn.rollback.handler import execute_rollback_version_files
+from krkn.rollback.handler import RollbackError, execute_rollback_version_files
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,8 @@ class SignalHandler:
             # Perform rollback
             logger.info(f"Performing rollback for signal {signal_name} with run_uuid={run_uuid}, scenario_type={scenario_type}")
             execute_rollback_version_files(telemetry_ocp, run_uuid, scenario_type)
+        except RollbackError:
+            logger.exception("Rollback incomplete for signal %s", signal_name)
         finally:
             # Always clear context and release lock after rollback completes or fails
             cls._set_context(None, None, telemetry_ocp)

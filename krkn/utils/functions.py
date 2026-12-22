@@ -19,6 +19,14 @@ from kubernetes.client.exceptions import ApiException
 from tzlocal.unix import get_localzone
 import logging
 
+
+def list_with_metadata_timeout(list_page, *args, _request_timeout: float, **kwargs):
+    """Convert krkn-lib's float budget to a Kubernetes REST timeout tuple."""
+    return list_page(
+        *args, _request_timeout=(_request_timeout, _request_timeout), **kwargs
+    )
+
+
 def populate_cluster_events(
     krkn_config: dict,
     scenario_config: dict,

@@ -13,6 +13,7 @@ Generated with help from Claude Code
 import itertools
 import unittest
 from unittest.mock import patch, Mock
+from krkn.rollback.handler import RollbackError
 from krkn.scenario_plugins.abstract_scenario_plugin import AbstractScenarioPlugin
 from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 
@@ -220,9 +221,10 @@ class TestAbstractScenarioPluginCerberusIntegration(unittest.TestCase):
         self, mock_sleep, mock_exists, mock_signal_ctx, mock_collect_logs, mock_rollback,
         mock_cleanup, mock_cerberus_publish
     ):
-        """Test cerberus publish is called for both successful and failed scenarios"""
+        """Keep publishing status and collecting telemetry even after incomplete rollback."""
         mock_signal_ctx.return_value.__enter__ = Mock()
         mock_signal_ctx.return_value.__exit__ = Mock(return_value=False)
+        mock_rollback.side_effect = [RollbackError("incomplete", [RuntimeError("restoration unconfirmed")]), None]
 
         # Create a mixed plugin that alternates success/failure
         class MixedPlugin(AbstractScenarioPlugin):
@@ -251,6 +253,7 @@ class TestAbstractScenarioPluginCerberusIntegration(unittest.TestCase):
         self.assertEqual(mock_cerberus_publish.call_count, 4)
         self.assertEqual(len(failed_scenarios), 2)  # 2 failures
         self.assertEqual(len(telemetries), 4)
+        self.assertEqual([item.exit_status for item in telemetries], [0, 1, 0, 1])
 
     @patch('krkn.scenario_plugins.abstract_scenario_plugin.cerberus.publish_kraken_status')
     @patch('krkn.scenario_plugins.abstract_scenario_plugin.utils.collect_and_put_ocp_logs')
