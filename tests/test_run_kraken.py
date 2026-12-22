@@ -145,6 +145,82 @@ class TestRunKraken(unittest.TestCase):
                         self.assertEqual(index, "runs")
                         self.assertEqual(run.scenarios[0].gpu.fault_type, "vram-pressure")
 
+    def test_missing_historical_window_rejects_run_before_chaos(self):
+        """Missing or empty historical window options must fail early and never run chaos."""
+        config = {
+            "kraken": {
+                "kubeconfig_path": "/fake/kubeconfig",
+                "rollback_versions_directory": "/fake/rollback",
+                "chaos_scenarios": [{"pod_disruption_scenarios": ["pod.yaml"]}],
+                "report_formats": [],
+            },
+            "tunings": {"iterations": 1},
+            "performance_monitoring": {},
+            "elastic": {},
+            "cerberus": {},
+            "telemetry": {},
+        }
+        invalid_cases = [
+            (
+                None,
+                SimpleNamespace(
+                    cfg="/fake/config.yaml",
+                    resiliency_score=True,
+                    past_resiliency_score=None,
+                    hist_start_time=None,
+                    hist_end_time=None,
+                ),
+            ),
+            (
+                None,
+                SimpleNamespace(
+                    cfg="/fake/config.yaml",
+                    resiliency_score=True,
+                    past_resiliency_score=None,
+                    hist_start_time="",
+                    hist_end_time="",
+                ),
+            ),
+            (
+                None,
+                SimpleNamespace(
+                    cfg="/fake/config.yaml",
+                    resiliency_score=False,
+                    past_resiliency_score=None,
+                    hist_start_time="",
+                    hist_end_time="",
+                ),
+            ),
+            (
+                "resiliency-score",
+                SimpleNamespace(
+                    cfg="/fake/config.yaml",
+                    resiliency_score=False,
+                    past_resiliency_score=None,
+                    hist_start_time=None,
+                    hist_end_time=None,
+                ),
+            ),
+        ]
+
+        for command, options in invalid_cases:
+            with self.subTest(command=command, options=options):
+                with (
+                    patch.dict("os.environ", {}),
+                    patch("run_kraken.os.path.isfile", return_value=True),
+                    patch("builtins.open", mock_open()),
+                    patch("run_kraken.yaml.safe_load", return_value=config),
+                    patch("run_kraken.RollbackConfig.register"),
+                    patch("run_kraken.KrknKubernetes") as kubecli,
+                    patch("run_kraken.KrknOpenshift") as ocpcli,
+                    patch("run_kraken.ScenarioPluginFactory") as scenarios,
+                ):
+                    result = main(options, command)
+                self.assertEqual(result, -1)
+                kubecli.assert_not_called()
+                ocpcli.assert_not_called()
+                scenarios.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
