@@ -113,6 +113,45 @@ class TestCommonNodeFunctions(unittest.TestCase):
         self.assertEqual(self.mock_kubecli.list_killable_nodes.call_count, 2)
 
     @patch('logging.info')
+    def test_get_node_deduplicates_nodes_from_overlapping_selectors(self, mock_logging):
+        """
+        Test nodes matching multiple selectors should be returned only once.
+        """
+        label_selector = "krkn-repro-a=yes,krkn-repro-b=yes"
+        self.mock_kubecli.list_killable_nodes.side_effect = [
+            ["worker-a", "worker-b"],
+            ["worker-a", "worker-c"],
+        ]
+
+        result = common_node_functions.get_node(label_selector, 0, self.mock_kubecli)
+
+        self.assertEqual(result, ["worker-a", "worker-b", "worker-c"])
+        self.mock_kubecli.list_killable_nodes.assert_has_calls(
+            [call("krkn-repro-a=yes"), call("krkn-repro-b=yes")]
+        )
+
+    @patch('logging.info')
+    @patch('random.randint')
+    def test_get_node_rejects_count_above_unique_matches(
+        self, mock_randint, mock_logging
+    ):
+        """
+        Test an excessive count should fail clearly instead of exhausting candidates.
+        """
+        label_selector = "krkn-repro-a=yes,krkn-repro-b=yes"
+        self.mock_kubecli.list_killable_nodes.side_effect = [
+            ["worker-a", "worker-b"],
+            ["worker-a", "worker-c"],
+        ]
+
+        with self.assertRaisesRegex(
+            ValueError, "Requested 4 nodes, but only 3 unique ready nodes match"
+        ):
+            common_node_functions.get_node(label_selector, 4, self.mock_kubecli)
+
+        mock_randint.assert_not_called()
+
+    @patch('logging.info')
     def test_get_node_return_all_when_count_equals_total(self, mock_logging):
         """
         Test get_node returns all nodes when instance_kill_count equals number of nodes
