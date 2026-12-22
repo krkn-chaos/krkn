@@ -9,11 +9,14 @@ Usage:
 Assisted By: Claude Code
 """
 
+import itertools
 import queue
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from krkn_lib.k8s import KrknKubernetes
+from krkn_lib.models.k8s import NodeResources
+from krkn_lib.models.krkn import HogConfig, HogType
 from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 
 from krkn.scenario_plugins.hogs.hogs_scenario_plugin import HogsScenarioPlugin
@@ -67,6 +70,36 @@ class TestHogsScenarioPlugin(unittest.TestCase):
         q = queue.Queue()
         # should not raise when queue is empty
         self.plugin.run_scenario(self._stub_config(), MagicMock(), [], q)
+
+    def _run_worker_with_fake_clock(self, duration):
+        """Run run_scenario_worker with a fake clock that advances 1 s per
+        time.time() call and by the requested amount on time.sleep()."""
+        clock = itertools.count(0, 1.0)
+        config = HogConfig()
+        config.type = HogType.cpu
+        config.workers = 1
+        config.duration = duration
+        lib_k8s = MagicMock()
+        lib_k8s.get_node_resources_info.return_value = NodeResources()
+        lib_k8s.is_pod_running.return_value = False
+        q = queue.Queue()
+        module = "krkn.scenario_plugins.hogs.hogs_scenario_plugin.time"
+        with patch(f"{module}.sleep",
+                   side_effect=lambda s: [next(clock) for _ in range(int(s))]), \
+             patch(f"{module}.time", side_effect=lambda: next(clock)):
+            self.plugin.run_scenario_worker(config, lib_k8s, "node-1", q)
+        return lib_k8s, q
+
+    def test_run_scenario_worker_short_duration_no_zero_division(self):
+        """Durations at or below the 3 s warm-up still yield one sample."""
+        for duration in (4, 1):
+            with self.subTest(duration=duration):
+                lib_k8s, q = self._run_worker_with_fake_clock(duration)
+                self.assertTrue(
+                    q.empty(),
+                    f"worker reported an error: {q.queue[0] if not q.empty() else None!r}",
+                )
+                lib_k8s.delete_pod.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -109,7 +109,9 @@ class HogsScenarioPlugin(AbstractScenarioPlugin):
             time.sleep(3)
             node_resources_end = lib_k8s.get_node_resources_info(node)
 
-            samples: list[NodeResources] = []
+            # the sample taken after the warm-up counts as the first one, so
+            # short durations (<= 4 s) never end up with an empty list
+            samples: list[NodeResources] = [node_resources_end]
             avg_node_resources = NodeResources()
 
             while time.time() - start < config.duration-1:
