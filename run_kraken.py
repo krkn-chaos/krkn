@@ -804,6 +804,9 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             telemetry_ocp.collect_cluster_metadata(chaos_telemetry)
         else:
             logging.info("telemetry disabled, skipping cluster metadata collection")
+            chaos_telemetry.job_status = not any(
+                scenario.exit_status > 0 for scenario in chaos_telemetry.scenarios
+            )
 
         # Collect error logs from handler
         error_logs = error_collection_handler.get_error_logs()
