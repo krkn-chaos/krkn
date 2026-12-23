@@ -753,16 +753,13 @@ class TestHttpHealthCheckPlugin(unittest.TestCase):
             self.assertEqual(call.args[0], "HEAD")
 
     def test_invalid_config_raises_before_making_requests(self):
-        """Test invalid method or conflicting auth+bearer_token fails upfront even when non-blocking"""
+        """Test invalid method or timeout fails upfront even when non-blocking"""
         mock_session = self._make_mock_session()
         self.plugin.http_session = mock_session
 
         for bad_config in [
             {"exit_on_failure": False, "config": [{"url": "http://example.com", "method": "POST"}]},
-            {
-                "exit_on_failure": False,
-                "config": [{"url": "http://example.com", "auth": "user,pass", "bearer_token": "tok"}],
-            },
+            {"exit_on_failure": False, "config": [{"url": "http://example.com", "timeout": 0}]},
         ]:
             with self.subTest(bad_config=bad_config):
                 self.plugin.set_return_value(0)
@@ -775,6 +772,46 @@ class TestHttpHealthCheckPlugin(unittest.TestCase):
                 self.assertEqual(q.get(), [])
                 mock_session.get.assert_not_called()
                 mock_session.request.assert_not_called()
+
+    @patch('krkn.health_checks.http_health_check_plugin.logging.warning')
+    @patch('time.sleep')
+    def test_auth_and_bearer_token_warns_and_uses_basic_auth(self, mock_sleep, mock_warning):
+        """Test setting both auth and bearer_token warns and preserves Basic auth precedence"""
+        mock_session = self._make_mock_session()
+        mock_session.get.side_effect = lambda *args, **kwargs: (
+            setattr(self.plugin, "current_iterations", self.plugin.current_iterations + 1)
+            or MagicMock(status_code=200, text="OK")
+        )
+        self.plugin.http_session = mock_session
+
+        cfg = {
+            "interval": 0.01,
+            "config": [
+                {
+                    "url": "http://example.com/health",
+                    "auth": "user,pass",
+                    "bearer_token": "ignored-token",
+                    "headers": {"Accept": "application/json"},
+                }
+            ],
+        }
+
+        result = self.plugin.run_once(cfg)
+        self.assertTrue(result["passed"])
+        first_call = mock_session.get.call_args_list[0]
+        self.assertEqual(first_call.kwargs["auth"], ("user", "pass"))
+        self.assertEqual(first_call.kwargs["headers"], {"Accept": "application/json"})
+
+        self.plugin.current_iterations = 0
+        self.plugin.iterations = 1
+        self.plugin.run_health_check(cfg, self.health_check_queue)
+        self.assertEqual(self.plugin.get_return_value(), 0)
+        second_call = mock_session.get.call_args_list[1]
+        self.assertEqual(second_call.kwargs["auth"], ("user", "pass"))
+        self.assertEqual(second_call.kwargs["headers"], {"Accept": "application/json"})
+        self.assertEqual(mock_warning.call_count, 2)
+        for call in mock_warning.call_args_list:
+            self.assertIn("Basic auth takes precedence", call.args[0])
 
 
 class TestHttpHealthCheckPluginFactory(unittest.TestCase):

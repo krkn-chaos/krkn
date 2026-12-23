@@ -149,7 +149,7 @@ health_checks:                                              # HTTP health check 
           expected_status: 200                              # Optional: Final response status code or list after redirects (e.g. [200, 204])
           # headers:                                        # Optional: Custom HTTP headers map
           #   Accept: application/json
-          bearer_token:                                     # Optional: Bearer auth (use either bearer_token or auth, not both)
+          bearer_token:                                     # Optional: Bearer auth (ignored if auth is also set)
           # auth:                                           # Optional: Basic auth "username,password" (takes precedence over bearer_token)
           body_contains:                                    # Optional: Literal substring match in body (GET only, e.g. "READY" matches "NOT_READY")
           verify_url: True                                  # Optional: Verify TLS certs (default: True)

@@ -29,8 +29,8 @@ Example configuration in config.yaml:
           expected_status: 200     # Optional, int or list of ints (e.g. [200, 204]), default: 200
           headers:                 # Optional custom headers dict
             Accept: "application/json"
-          bearer_token: "your-token"  # Optional Bearer auth (alternative to auth)
-          # auth: "username,password" # Optional Basic auth (mutually exclusive with bearer_token)
+          bearer_token: "your-token"  # Optional Bearer auth
+          # auth: "username,password" # Optional Basic auth (takes precedence over bearer_token)
           body_contains: "ok"      # Optional substring match in response body (GET only)
           timeout: 5               # Optional per-endpoint request timeout in seconds
           verify_url: true         # Optional, default: true
@@ -40,8 +40,8 @@ Notes:
       ``expected_status`` is evaluated against the final response status code.
     - ``body_contains`` performs a literal substring check (``token in response.text``),
       so e.g. ``"READY"`` also matches ``"NOT_READY"``.
-    - Do not configure ``auth`` and ``bearer_token`` simultaneously; ``requests``
-      gives Basic Auth precedence and overwrites the ``Authorization`` header.
+    - If both ``auth`` and ``bearer_token`` are configured, a warning is logged
+      and Basic Auth takes precedence (matching legacy behavior).
 """
 
 import logging
@@ -293,9 +293,12 @@ class HttpHealthCheckPlugin(AbstractHealthCheckPlugin):
             auth = _parse_auth(check_config.get("auth"))
             bearer_token = check_config.get("bearer_token")
             if auth is not None and bearer_token:
-                raise ValueError(
-                    "cannot configure both 'auth' and 'bearer_token' for the same endpoint"
+                logging.warning(
+                    "Both 'auth' and 'bearer_token' are configured for %s; "
+                    "Basic auth takes precedence and 'bearer_token' will be ignored",
+                    check_config["url"],
                 )
+                bearer_token = None
             opts = {
                 "auth": auth,
                 "headers": _build_headers(raw_headers, bearer_token),
