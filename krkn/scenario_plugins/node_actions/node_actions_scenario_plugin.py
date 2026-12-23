@@ -47,6 +47,101 @@ from krkn.scenario_plugins.node_actions.ibmcloud_power_node_scenarios import (
 )
 node_general = False
 
+# Node actions that disrupt the Kubernetes API when run against the sole control-plane node.
+CONTROL_PLANE_API_DISRUPTING_ACTIONS = frozenset(
+    {
+        "node_stop_scenario",
+        "node_stop_start_scenario",
+        "node_termination_scenario",
+        "node_reboot_scenario",
+        "node_crash_scenario",
+        "node_block_scenario",
+    }
+)
+
+# Node actions expected to bring the Kubernetes API back after disrupting a node.
+API_RECOVERY_ACTIONS = frozenset(
+    {
+        "node_stop_start_scenario",
+        "node_reboot_scenario",
+        "node_start_scenario",
+        "node_block_scenario",
+    }
+)
+
+CONTROL_PLANE_LABEL_SELECTORS = (
+    "node-role.kubernetes.io/control-plane=",
+    "node-role.kubernetes.io/master=",
+)
+
+
+def _get_sole_control_plane_node(kubecli: KrknKubernetes):
+    """Return the control-plane node name if the cluster has exactly one, else None."""
+    if kubecli is None or not hasattr(kubecli, "list_nodes"):
+        return None
+    for selector in CONTROL_PLANE_LABEL_SELECTORS:
+        try:
+            cp_nodes = kubecli.list_nodes(label_selector=selector)
+        except Exception as err:
+            logging.debug(
+                "Unable to list control-plane nodes with selector %s: %s",
+                selector,
+                err,
+            )
+            return None
+        if not isinstance(cp_nodes, (list, tuple, set)):
+            return None
+        unique_nodes = list(dict.fromkeys(cp_nodes))
+        if len(unique_nodes) == 1:
+            return unique_nodes[0]
+        if len(unique_nodes) > 1:
+            return None
+    return None
+
+
+def wait_for_api_ready(
+    kubecli: KrknKubernetes, timeout: int = 120, poll_interval: float = 2.0
+) -> bool:
+    """Poll /readyz until it returns HTTP 200 or timeout expires."""
+    deadline = time.monotonic() + max(timeout, 0)
+    last_error = None
+    attempt = 0
+
+    while True:
+        attempt += 1
+        remaining = deadline - time.monotonic()
+        request_timeout = max(1.0, min(5.0, remaining if remaining > 0 else 1.0))
+        try:
+            response = kubecli.api_client.call_api(
+                "/readyz",
+                "GET",
+                response_type="str",
+                _return_http_data_only=False,
+                _request_timeout=request_timeout,
+            )
+            status = response[1] if isinstance(response, tuple) and len(response) >= 2 else None
+            if status == 200:
+                logging.info(
+                    "Kubernetes API /readyz returned 200 after %d attempt(s)", attempt
+                )
+                return True
+            last_error = f"HTTP status {status}"
+        except Exception as err:
+            last_error = str(err)
+            logging.debug(
+                "Waiting for Kubernetes API recovery (attempt %d): %s",
+                attempt,
+                last_error,
+            )
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(
+                f"Kubernetes API did not recover (/readyz) within {timeout}s "
+                f"(last error: {last_error})"
+            )
+        time.sleep(min(poll_interval, remaining))
+
 
 class NodeActionsScenarioPlugin(AbstractScenarioPlugin):
     def run(
@@ -220,6 +315,19 @@ class NodeActionsScenarioPlugin(AbstractScenarioPlugin):
                     )
                 nodes = [node for node in nodes if node not in exclude_nodes]
 
+        sole_cp_node = _get_sole_control_plane_node(kubecli)
+        targets_sole_cp = bool(sole_cp_node and nodes and sole_cp_node in nodes)
+        if (
+            targets_sole_cp
+            and action in CONTROL_PLANE_API_DISRUPTING_ACTIONS
+            and getattr(node_scenario_object, "node_action_kube_check", False) is True
+        ):
+            raise RuntimeError(
+                f"Action '{action}' targets sole control-plane node '{sole_cp_node}' "
+                "with kube_check=true; Kubernetes API will be unavailable during injection. "
+                "Set kube_check: false to run this scenario."
+            )
+
         # GCP api doesn't support multiprocessing calls, will only actually run 1
         try:
             if parallel_nodes:
@@ -231,6 +339,24 @@ class NodeActionsScenarioPlugin(AbstractScenarioPlugin):
             # Keep telemetry for the nodes that finished, even if a later one failed.
             affected_nodes_status = node_scenario_object.affected_nodes_status
             scenario_telemetry.affected_nodes.extend(affected_nodes_status.affected_nodes)
+
+        if targets_sole_cp and action in API_RECOVERY_ACTIONS:
+            api_timeout = get_yaml_item_value(
+                node_scenario,
+                "api_recovery_timeout",
+                get_yaml_item_value(node_scenario, "timeout", 120),
+            )
+            api_poll_interval = get_yaml_item_value(
+                node_scenario, "api_recovery_poll_interval", 2
+            )
+            logging.info(
+                "Waiting for Kubernetes API recovery after '%s' on sole control-plane node '%s'",
+                action,
+                sole_cp_node,
+            )
+            wait_for_api_ready(
+                kubecli, timeout=api_timeout, poll_interval=api_poll_interval
+            )
 
     def multiprocess_nodes(self, nodes, node_scenario_object, action, node_scenario):
         try:

@@ -879,5 +879,126 @@ class TestNodeActionsScenarioPlugin(unittest.TestCase):
         self.assertNotIn("node-B", processed_nodes)
 
 
+class TestSingleControlPlaneAPIHandling(unittest.TestCase):
+    def setUp(self):
+        import krkn.scenario_plugins.node_actions.node_actions_scenario_plugin as plugin_module
+        plugin_module.node_general = False
+        self.plugin = NodeActionsScenarioPlugin()
+        self.mock_kubecli = Mock(spec=KrknKubernetes)
+        self.mock_kubecli.api_client = Mock()
+        self.mock_scenario_telemetry = Mock(spec=ScenarioTelemetry)
+        self.mock_scenario_telemetry.affected_nodes = []
+
+    def _scenario_obj(self, kube_check):
+        obj = Mock()
+        obj.node_action_kube_check = kube_check
+        obj.affected_nodes_status = AffectedNodeStatus()
+        obj.affected_nodes_status.affected_nodes = []
+        return obj
+
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.common_node_functions")
+    def test_rejects_sole_control_plane_with_kube_check_true(self, mock_common):
+        mock_common.get_node_by_name.return_value = ["cp-0"]
+        self.mock_kubecli.list_nodes.return_value = ["cp-0"]
+        scenario_obj = self._scenario_obj(kube_check=True)
+
+        with self.assertRaises(RuntimeError) as ctx:
+            self.plugin.inject_node_scenario(
+                "node_stop_start_scenario",
+                {"node_name": "cp-0", "kube_check": True},
+                scenario_obj,
+                self.mock_kubecli,
+                self.mock_scenario_telemetry,
+            )
+
+        self.assertIn("sole control-plane node", str(ctx.exception))
+        scenario_obj.node_stop_start_scenario.assert_not_called()
+
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.wait_for_api_ready")
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.common_node_functions")
+    def test_allows_sole_control_plane_with_kube_check_false_and_waits_for_api(
+        self, mock_common, mock_wait
+    ):
+        mock_common.get_node_by_name.return_value = ["cp-0"]
+        self.mock_kubecli.list_nodes.return_value = ["cp-0"]
+        scenario_obj = self._scenario_obj(kube_check=False)
+
+        self.plugin.inject_node_scenario(
+            "node_stop_start_scenario",
+            {"node_name": "cp-0", "kube_check": False, "api_recovery_timeout": 30},
+            scenario_obj,
+            self.mock_kubecli,
+            self.mock_scenario_telemetry,
+        )
+
+        scenario_obj.node_stop_start_scenario.assert_called_once()
+        mock_wait.assert_called_once_with(self.mock_kubecli, timeout=30, poll_interval=2)
+
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.wait_for_api_ready")
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.common_node_functions")
+    def test_stop_only_does_not_wait_for_api_recovery(self, mock_common, mock_wait):
+        mock_common.get_node_by_name.return_value = ["cp-0"]
+        self.mock_kubecli.list_nodes.return_value = ["cp-0"]
+        scenario_obj = self._scenario_obj(kube_check=False)
+
+        self.plugin.inject_node_scenario(
+            "node_stop_scenario",
+            {"node_name": "cp-0", "kube_check": False},
+            scenario_obj,
+            self.mock_kubecli,
+            self.mock_scenario_telemetry,
+        )
+
+        scenario_obj.node_stop_scenario.assert_called_once()
+        mock_wait.assert_not_called()
+
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.common_node_functions")
+    def test_allows_ha_control_plane_with_kube_check_true(self, mock_common):
+        mock_common.get_node_by_name.return_value = ["cp-0"]
+        self.mock_kubecli.list_nodes.return_value = ["cp-0", "cp-1", "cp-2"]
+        scenario_obj = self._scenario_obj(kube_check=True)
+
+        self.plugin.inject_node_scenario(
+            "node_stop_start_scenario",
+            {"node_name": "cp-0", "kube_check": True},
+            scenario_obj,
+            self.mock_kubecli,
+            self.mock_scenario_telemetry,
+        )
+
+        scenario_obj.node_stop_start_scenario.assert_called_once()
+
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.time.sleep")
+    def test_wait_for_api_ready_retries_transient_errors(self, mock_sleep):
+        from krkn.scenario_plugins.node_actions.node_actions_scenario_plugin import (
+            wait_for_api_ready,
+        )
+
+        self.mock_kubecli.api_client.call_api.side_effect = [
+            ConnectionRefusedError("connection refused"),
+            RuntimeError("SSLEOFError"),
+            ("ok", 200, {}),
+        ]
+
+        self.assertTrue(wait_for_api_ready(self.mock_kubecli, timeout=10, poll_interval=1))
+        self.assertEqual(self.mock_kubecli.api_client.call_api.call_count, 3)
+        self.assertEqual(mock_sleep.call_count, 2)
+
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.time.sleep")
+    @patch("krkn.scenario_plugins.node_actions.node_actions_scenario_plugin.time.monotonic")
+    def test_wait_for_api_ready_raises_on_timeout(self, mock_mono, mock_sleep):
+        from krkn.scenario_plugins.node_actions.node_actions_scenario_plugin import (
+            wait_for_api_ready,
+        )
+
+        mock_mono.side_effect = [0.0, 0.0, 5.0, 5.0, 11.0]
+        self.mock_kubecli.api_client.call_api.return_value = ("not ready", 503, {})
+
+        with self.assertRaises(RuntimeError) as ctx:
+            wait_for_api_ready(self.mock_kubecli, timeout=10, poll_interval=2)
+
+        self.assertIn("did not recover", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
