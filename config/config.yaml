@@ -142,10 +142,17 @@ health_checks:                                              # HTTP health check 
     run_during: post                                      # When to run: "pre", "during", "post", or ["pre", "post"]
     exit_on_failure: False                                  # True: pre-checks block chaos, post-checks fail run
     only_failures: False                                    # True: only create telemetry for failed checks, False: report all
+    timeout: 3                                              # Optional: Default request timeout in seconds
     config:
         - url: 
-          bearer_token:                                     # Optional: Bearer token
-          auth:                                             # Optional: Basic auth "username,password"
+          method: GET                                       # Optional: GET or HEAD (default: GET)
+          expected_status: 200                              # Optional: Final response status code or list after redirects (e.g. [200, 204])
+          # headers:                                        # Optional: Custom HTTP headers map
+          #   Accept: application/json
+          bearer_token:                                     # Optional: Bearer auth (ignored if auth is also set)
+          # auth:                                           # Optional: Basic auth "username,password" (takes precedence over bearer_token)
+          body_contains:                                    # Optional: Literal substring match in body (GET only, e.g. "READY" matches "NOT_READY")
+          verify_url: True                                  # Optional: Verify TLS certs (default: True)
 
 gpu_health_checks:                                          # Physical NVIDIA GPU availability checks
     interval: 5                                             # Seconds between during samples and post recovery retries
