@@ -803,7 +803,7 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             )
             telemetry_ocp.collect_cluster_metadata(chaos_telemetry)
         else:
-            logging.info("telemetry disabled, skipping cluster metadata collection")
+            logging.info("not an OpenShift cluster, skipping cluster metadata collection")
             chaos_telemetry.job_status = not any(
                 scenario.exit_status > 0 for scenario in chaos_telemetry.scenarios
             )
