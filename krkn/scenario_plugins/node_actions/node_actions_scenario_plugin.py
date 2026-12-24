@@ -70,8 +70,8 @@ API_RECOVERY_ACTIONS = frozenset(
 )
 
 CONTROL_PLANE_LABEL_SELECTORS = (
-    "node-role.kubernetes.io/control-plane=",
-    "node-role.kubernetes.io/master=",
+    "node-role.kubernetes.io/control-plane",
+    "node-role.kubernetes.io/master",
 )
 
 
@@ -115,6 +115,7 @@ def wait_for_api_ready(
             response = kubecli.api_client.call_api(
                 "/readyz",
                 "GET",
+                auth_settings=["BearerToken"],
                 response_type="str",
                 _return_http_data_only=False,
                 _request_timeout=request_timeout,
