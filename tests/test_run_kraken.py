@@ -145,6 +145,65 @@ class TestRunKraken(unittest.TestCase):
                         self.assertEqual(index, "runs")
                         self.assertEqual(run.scenarios[0].gpu.fault_type, "vram-pressure")
 
+    def test_kubernetes_run_sets_job_status_from_scenario_exit_status(self):
+        config = {
+            "kraken": {
+                "kubeconfig_path": "/fake/kubeconfig",
+                "rollback_versions_directory": "/fake/rollback",
+                "chaos_scenarios": [{"pod_scenarios": ["pod.yaml"]}],
+                "report_formats": [],
+            },
+            "tunings": {"iterations": 1},
+            "performance_monitoring": {},
+            "elastic": {"enable_elastic": True, "telemetry_index": "runs"},
+            "cerberus": {},
+            "telemetry": {"archive_path": "/fake/archive"},
+        }
+        options = SimpleNamespace(cfg="/fake/config.yaml")
+        for exit_status, expected_job_status in ((0, True), (1, False)):
+            with (
+                self.subTest(exit_status=exit_status),
+                patch.dict("os.environ", {}),
+                patch("run_kraken.os.path.isfile", return_value=True),
+                patch("builtins.open", mock_open()),
+                patch("run_kraken.yaml.safe_load", return_value=config),
+                patch("run_kraken.RollbackConfig.register"),
+                patch("run_kraken.SafeLogger"),
+                patch("run_kraken.KrknKubernetes"),
+                patch("run_kraken.KrknOpenshift") as ocp,
+                patch("run_kraken.KrknTelemetryKubernetes"),
+                patch("run_kraken.KrknTelemetryOpenshift"),
+                patch("run_kraken.KrknElastic") as elastic,
+                patch("run_kraken.ScenarioPluginFactory") as scenarios,
+                patch("run_kraken.HealthCheckFactory") as checks,
+                patch("run_kraken.error_collection_handler", create=True) as errors,
+            ):
+                ocp.return_value.is_openshift.return_value = False
+                checks.return_value.run_all_once.return_value = {
+                    "passed": True,
+                    "failures": [],
+                    "details": {},
+                }
+                checks.return_value.start_all.return_value = []
+                errors.get_error_logs.return_value = []
+                client = elastic.return_value
+
+                def run_scenarios(*_):
+                    scenario = ScenarioTelemetry()
+                    scenario.exit_status = exit_status
+                    failed = ["pod.yaml"] if exit_status > 0 else []
+                    return failed, [scenario]
+
+                plugin = scenarios.return_value.create_plugin.return_value
+                plugin.run_scenarios.side_effect = run_scenarios
+
+                expected_return = 1 if exit_status > 0 else 0
+                self.assertEqual(main(options, None), expected_return)
+                client.push_telemetry.assert_called_once()
+                run, index = client.push_telemetry.call_args.args
+                self.assertEqual(index, "runs")
+                self.assertIs(run.job_status, expected_job_status)
+
 
 if __name__ == "__main__":
     unittest.main()
