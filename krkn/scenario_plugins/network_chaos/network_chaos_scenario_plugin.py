@@ -100,7 +100,7 @@ class NetworkChaosScenarioPlugin(AbstractScenarioPlugin):
                                 test_execution,
                                 test_interface,
                                 i,
-                                test_dict["egress"],
+                                test_egress,
                                 duration=test_duration,
                             )
                             logging.info("Executing %s on node %s" % (exec_cmd, node))
@@ -120,6 +120,7 @@ class NetworkChaosScenarioPlugin(AbstractScenarioPlugin):
                                 logging.error(
                                     "NetworkChaosScenarioPlugin Error creating job"
                                 )
+                                scenario_telemetry.exit_status = 1
                                 return 1
                         if test_execution == "serial":
                             logging.info("Waiting for serial job to finish")
@@ -142,6 +143,7 @@ class NetworkChaosScenarioPlugin(AbstractScenarioPlugin):
                     logging.error(
                         "NetworkChaosScenarioPlugin exiting due to Exception %s" % e
                     )
+                    scenario_telemetry.exit_status = 1
                     return 1
                 finally:
                     logging.info("Deleting jobs")
