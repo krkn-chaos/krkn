@@ -16,9 +16,9 @@ Features tested:
 - Rollback content parsing and edge cases
 """
 
-import pytest
 import os
 import sys
+import unittest
 from unittest.mock import Mock, patch
 
 # Add the krkn directory to the path
@@ -29,8 +29,16 @@ from krkn.rollback.config import RollbackContent
 from krkn.scenario_plugins.shut_down.shut_down_scenario_plugin import ShutDownScenarioPlugin
 
 
-class TestPowerOutageRollback:
+class TestPowerOutageRollback(unittest.TestCase):
     """Test class for Power Outage Rollback functionality."""
+
+    def setUp(self):
+        """Patch time.sleep for the shut-down plugin so tests skip the 60s wait."""
+        sleep_patcher = patch(
+            "krkn.scenario_plugins.shut_down.shut_down_scenario_plugin.time.sleep"
+        )
+        self.mock_sleep = sleep_patcher.start()
+        self.addCleanup(sleep_patcher.stop)
 
     def test_rollback_shutdown_nodes_success(self):
         """Test successful rollback of shutdown nodes."""
@@ -58,6 +66,7 @@ class TestPowerOutageRollback:
             mock_aws.start_instances.assert_any_call("i-12345")
             mock_aws.start_instances.assert_any_call("i-67890")
             assert mock_aws.wait_until_running.call_count == 2
+            self.mock_sleep.assert_called_once_with(60)
 
     def test_rollback_shutdown_nodes_partial_failure(self):
         """Test rollback with partial node restoration failure."""
@@ -92,6 +101,7 @@ class TestPowerOutageRollback:
             mock_aws.start_instances.assert_any_call("i-12345")
             mock_aws.start_instances.assert_any_call("i-67890")
             assert mock_aws.wait_until_running.call_count == 2
+            self.mock_sleep.assert_called_once_with(60)
 
     def test_rollback_shutdown_nodes_invalid_content(self):
         """Test rollback with invalid rollback content."""
@@ -101,11 +111,10 @@ class TestPowerOutageRollback:
         # Mock telemetry
         mock_telemetry = Mock()
         
-        # Execute rollback - should handle gracefully
-        ShutDownScenarioPlugin.rollback_shutdown_nodes(rollback_content, mock_telemetry)
-        
         # No cloud provider should be instantiated - patch at the import location
         with patch('krkn.scenario_plugins.node_actions.aws_node_scenarios.AWS') as mock_aws_class:
+            # Execute rollback - should handle gracefully
+            ShutDownScenarioPlugin.rollback_shutdown_nodes(rollback_content, mock_telemetry)
             assert not mock_aws_class.called
 
     def test_rollback_shutdown_nodes_unsupported_cloud(self):
@@ -116,11 +125,10 @@ class TestPowerOutageRollback:
         # Mock telemetry
         mock_telemetry = Mock()
         
-        # Execute rollback - should handle gracefully
-        ShutDownScenarioPlugin.rollback_shutdown_nodes(rollback_content, mock_telemetry)
-        
         # No cloud provider should be instantiated - patch at the import location
         with patch('krkn.scenario_plugins.node_actions.aws_node_scenarios.AWS') as mock_aws_class:
+            # Execute rollback - should handle gracefully
+            ShutDownScenarioPlugin.rollback_shutdown_nodes(rollback_content, mock_telemetry)
             assert not mock_aws_class.called
 
     def test_rollback_shutdown_nodes_empty_node_list(self):
@@ -131,11 +139,10 @@ class TestPowerOutageRollback:
         # Mock telemetry
         mock_telemetry = Mock()
         
-        # Execute rollback - should handle gracefully
-        ShutDownScenarioPlugin.rollback_shutdown_nodes(rollback_content, mock_telemetry)
-        
         # No cloud provider should be instantiated - patch at the import location
         with patch('krkn.scenario_plugins.node_actions.aws_node_scenarios.AWS') as mock_aws_class:
+            # Execute rollback - should handle gracefully
+            ShutDownScenarioPlugin.rollback_shutdown_nodes(rollback_content, mock_telemetry)
             assert not mock_aws_class.called
 
     def test_rollback_shutdown_nodes_cloud_provider_exception(self):
@@ -254,5 +261,5 @@ class TestPowerOutageRollback:
 
 
 if __name__ == "__main__":
-    pytest.main([__file__])
+    unittest.main()
 
