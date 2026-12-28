@@ -309,18 +309,29 @@ def _extract_critical_alerts(critical_alerts_raw):
     return [], []
 
 
+def _alert_key(alert):
+    """Identify one critical-alert entry, so only true repeats are merged."""
+    if isinstance(alert, dict):
+        name = alert.get("alertname", alert.get("name", str(alert)))
+        phase = alert.get("phase", "")
+        namespace = alert.get("namespace", "")
+        severity = alert.get("severity", "")
+        state = alert.get("alertstate", "")
+    else:
+        name = getattr(alert, "alertname", getattr(alert, "name", str(alert)))
+        phase = getattr(alert, "phase", "")
+        namespace = getattr(alert, "namespace", "")
+        severity = getattr(alert, "severity", "")
+        state = getattr(alert, "alertstate", "")
+    return (name, phase, namespace, severity, state)
+
+
 def _dedupe_alerts(alerts):
     """Remove repeated critical-alert entries while preserving order."""
     unique = []
     seen = set()
     for alert in alerts:
-        if isinstance(alert, dict):
-            name = alert.get("alertname", alert.get("name", str(alert)))
-            phase = alert.get("phase", "")
-        else:
-            name = getattr(alert, "name", str(alert))
-            phase = getattr(alert, "phase", "")
-        key = (name, phase)
+        key = _alert_key(alert)
         if key not in seen:
             seen.add(key)
             unique.append(alert)
