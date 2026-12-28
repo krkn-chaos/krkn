@@ -150,6 +150,50 @@ class TestMetricsQueryRouting(unittest.TestCase):
         call = self.prom_cli.process_prom_query_in_range.call_args
         self.assertLess(call.kwargs["start_time"], call.kwargs["end_time"])
 
+    def test_affected_pods_metrics_do_not_leak_fields_between_entries(self):
+        path = self._write_profile([{"query": "up", "metricName": "target_up"}])
+        telemetry_json = json.dumps({
+            "scenarios": [{
+                "affected_pods": {
+                    "recovered": [
+                        {"pod_name": "pod-1", "namespace": "ns-a", "error": "timeout"},
+                        {"pod_name": "pod-2", "namespace": "ns-b"},
+                    ]
+                },
+                "affected_vmis": {
+                    "recovered": [
+                        {"vmi_name": "vmi-1", "namespace": "ns-a", "pod_readiness_time": 12.5},
+                        {"vmi_name": "vmi-2", "namespace": "ns-b"},
+                    ]
+                },
+                "affected_nodes": [],
+            }],
+            "health_checks": [],
+            "virt_checks": [],
+        })
+        try:
+            self.prom_cli.process_prom_query_in_range.return_value = []
+            self.elastic.upload_metrics_to_elasticsearch.return_value = 0
+            result = client.metrics(
+                self.prom_cli, self.elastic, "run", 1000, 1060, path, "metrics", telemetry_json
+            )
+        finally:
+            os.unlink(path)
+
+        pod_metrics = [m for m in result if m["metricName"] == "affected_pods_recovery"]
+        self.assertEqual(len(pod_metrics), 2)
+        self.assertEqual(pod_metrics[0]["error"], "timeout")
+        self.assertNotIn("error", pod_metrics[1])
+        self.assertEqual(pod_metrics[1]["pod_name"], "pod-2")
+        self.assertEqual(pod_metrics[1]["type"], "recovered")
+
+        vmi_metrics = [m for m in result if m["metricName"] == "affected_vmis_recovery"]
+        self.assertEqual(len(vmi_metrics), 2)
+        self.assertEqual(vmi_metrics[0]["pod_readiness_time"], 12.5)
+        self.assertNotIn("pod_readiness_time", vmi_metrics[1])
+        self.assertEqual(vmi_metrics[1]["vmi_name"], "vmi-2")
+        self.assertEqual(vmi_metrics[1]["type"], "recovered")
+
 
 if __name__ == "__main__":
     unittest.main()
