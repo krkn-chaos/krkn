@@ -695,6 +695,86 @@ class TestEvaluateSLOs(unittest.TestCase):
                 self.assertEqual(results[dup_name], expected_passed)
                 self.assertEqual(rendered, {})
 
+    def test_evaluate_slos_chunks_long_windows_and_short_circuits(self):
+        mock_prom = unittest.mock.MagicMock()
+        # 7 days = 604,800s -> 7 chunks of <= 100,000s; fail on chunk 3
+        mock_prom.process_prom_query_in_range.side_effect = [
+            [],
+            [{"metric": {}, "values": [[100, "0"]]}],
+            [{"metric": {}, "values": [[200, "1"]]}],
+        ]
+        slo_list = [{"name": "slo1", "expr": "up == 0"}]
+        end = datetime.datetime(2026, 12, 28, 12, 0, 0)
+        start = end - datetime.timedelta(days=7)
+
+        results = evaluate_slos(mock_prom, slo_list, start, end)
+
+        self.assertEqual(results, {"slo1": False})
+        self.assertEqual(mock_prom.process_prom_query_in_range.call_count, 3)
+        calls = mock_prom.process_prom_query_in_range.call_args_list
+        for i in range(len(calls) - 1):
+            self.assertEqual(calls[i].kwargs["end_time"], calls[i + 1].kwargs["start_time"])
+            self.assertLessEqual(
+                (calls[i].kwargs["end_time"] - calls[i].kwargs["start_time"]).total_seconds(),
+                100_000,
+            )
+
+    def test_evaluate_slos_passing_long_window_queries_all_chunks(self):
+        mock_prom = unittest.mock.MagicMock()
+        mock_prom.process_prom_query_in_range.return_value = []
+        slo_list = [{"name": "slo1", "expr": "up == 0"}]
+        end = datetime.datetime(2026, 12, 28, 12, 0, 0)
+        start = end - datetime.timedelta(days=7)
+
+        results = evaluate_slos(mock_prom, slo_list, start, end)
+
+        self.assertEqual(results, {"slo1": True})
+        self.assertEqual(mock_prom.process_prom_query_in_range.call_count, 7)
+
+    def test_evaluate_slos_short_window_makes_single_query(self):
+        mock_prom = unittest.mock.MagicMock()
+        mock_prom.process_prom_query_in_range.return_value = []
+        slo_list = [{"name": "slo1", "expr": "up == 0"}]
+        end = datetime.datetime(2026, 12, 28, 12, 0, 0)
+        start = end - datetime.timedelta(hours=24)
+
+        results = evaluate_slos(mock_prom, slo_list, start, end)
+
+        self.assertEqual(results, {"slo1": True})
+        self.assertEqual(mock_prom.process_prom_query_in_range.call_count, 1)
+
+    def test_evaluate_slos_detects_brief_violation_missed_by_coarse_step(self):
+        end = datetime.datetime(2026, 12, 28, 12, 0, 0)
+        start = end - datetime.timedelta(days=7)
+        # Brief 20s outage at [start+30s, start+50s], strictly between 61s steps (0s, 61s)
+        breach_start = start.timestamp() + 30
+        breach_end = start.timestamp() + 50
+
+        def fake_range(expr, start_time, end_time, granularity=10):
+            ts = start_time.timestamp()
+            end_ts = end_time.timestamp()
+            values = []
+            while ts <= end_ts:
+                if breach_start <= ts <= breach_end:
+                    values.append([ts, "1"])
+                ts += granularity
+            return [{"metric": {}, "values": values}] if values else []
+
+        mock_prom = unittest.mock.MagicMock()
+        mock_prom.process_prom_query_in_range.side_effect = fake_range
+
+        results = evaluate_slos(mock_prom, [{"name": "slo1", "expr": "up == 0"}], start, end)
+        self.assertEqual(results, {"slo1": False})
+
+    def test_evaluate_slos_rejects_mixed_naive_and_aware_datetimes(self):
+        mock_prom = unittest.mock.MagicMock()
+        start = datetime.datetime(2026, 12, 28, 11, 0, 0, tzinfo=datetime.timezone.utc)
+        end = datetime.datetime(2026, 12, 28, 12, 0, 0)
+
+        with self.assertRaises(ValueError):
+            evaluate_slos(mock_prom, [{"name": "slo1", "expr": "up == 0"}], start, end)
+        mock_prom.process_prom_query_in_range.assert_not_called()
+
 
 class TestFormatPrometheusDescription(unittest.TestCase):
     """Test cases for format_prometheus_description."""
