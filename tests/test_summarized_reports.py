@@ -24,6 +24,7 @@ from krkn.summarized_reports.transform import (
     _extract_pod_name,
     _extract_vmi_name,
     _extract_critical_alerts,
+    _dedupe_alerts,
 )
 
 
@@ -239,6 +240,64 @@ class TestExtractCriticalAlerts(unittest.TestCase):
         chaos, post = _extract_critical_alerts(None)
         self.assertEqual(chaos, [])
         self.assertEqual(post, [])
+
+
+class TestDedupeAlerts(unittest.TestCase):
+
+    def test_same_alert_in_different_namespaces_kept(self):
+        alerts = [
+            {"alertname": "KubePodCrashLooping", "namespace": ns,
+             "severity": "critical", "alertstate": "firing"}
+            for ns in ("ns-a", "ns-b", "ns-c")
+        ]
+        self.assertEqual(len(_dedupe_alerts(alerts)), 3)
+
+    def test_same_alert_with_different_severity_kept(self):
+        alerts = [
+            {"alertname": "EtcdDown", "namespace": "openshift-etcd",
+             "severity": severity, "alertstate": "firing"}
+            for severity in ("critical", "warning")
+        ]
+        self.assertEqual(len(_dedupe_alerts(alerts)), 2)
+
+    def test_same_alert_with_different_state_kept(self):
+        alerts = [
+            {"alertname": "EtcdDown", "namespace": "openshift-etcd",
+             "severity": "critical", "alertstate": state}
+            for state in ("firing", "pending")
+        ]
+        self.assertEqual(len(_dedupe_alerts(alerts)), 2)
+
+    def test_identical_alerts_merged(self):
+        alert = {"alertname": "EtcdDown", "namespace": "openshift-etcd",
+                 "severity": "critical", "alertstate": "firing"}
+        self.assertEqual(len(_dedupe_alerts([alert, dict(alert)])), 1)
+
+    def test_order_preserved(self):
+        alerts = [
+            {"alertname": "EtcdDown", "namespace": ns,
+             "severity": "critical", "alertstate": "firing"}
+            for ns in ("ns-b", "ns-a")
+        ]
+        self.assertEqual(
+            [alert["namespace"] for alert in _dedupe_alerts(alerts)],
+            ["ns-b", "ns-a"],
+        )
+
+    def test_alert_objects_use_their_own_fields(self):
+        class Alert:
+            def __init__(self, alertname, namespace, severity, alertstate):
+                self.alertname = alertname
+                self.namespace = namespace
+                self.severity = severity
+                self.alertstate = alertstate
+
+        alerts = [
+            Alert("EtcdDown", "ns-a", "critical", "firing"),
+            Alert("EtcdDown", "ns-a", "critical", "firing"),
+            Alert("EtcdDown", "ns-b", "critical", "firing"),
+        ]
+        self.assertEqual(len(_dedupe_alerts(alerts)), 2)
 
 
 class TestBuildChaosReportStructure(unittest.TestCase):
@@ -597,6 +656,32 @@ class TestBuildChaosReportAlerts(unittest.TestCase):
         output = _minimal_chaos_output()
         report = build_chaos_report(output)
         self.assertIn("Critical Alerts : None", report)
+
+    def test_same_alert_across_namespaces_counted_and_listed(self):
+        output = _minimal_chaos_output()
+        output["critical_alerts"] = {
+            "chaos_alerts": [
+                {"alertname": "KubePodCrashLooping", "namespace": ns,
+                 "severity": "critical", "alertstate": "firing"}
+                for ns in ("ns-a", "ns-b", "ns-c")
+            ],
+            "post_chaos_alerts": [],
+        }
+        report = build_chaos_report(output)
+        self.assertIn("Critical Alerts : 3", report)
+        for ns in ("ns-a", "ns-b", "ns-c"):
+            self.assertIn("KubePodCrashLooping [critical] ns=" + ns + " state=firing", report)
+
+    def test_repeated_alert_listed_once(self):
+        alert = {"alertname": "EtcdDown", "severity": "critical",
+                 "namespace": "openshift-etcd", "alertstate": "firing"}
+        output = _minimal_chaos_output()
+        output["critical_alerts"] = {
+            "chaos_alerts": [alert, dict(alert)],
+            "post_chaos_alerts": [],
+        }
+        report = build_chaos_report(output)
+        self.assertIn("Critical Alerts : 1", report)
 
 
 class TestBuildChaosReportErrorLogs(unittest.TestCase):
