@@ -114,6 +114,10 @@ def _parse_condition(condition: str) -> tuple:
     return path, operator, _coerce(raw_value)
 
 
+class _MissingNamespaceError(ValueError):
+    """Raised when a namespaced Kubernetes resource is configured without a namespace."""
+
+
 class K8sTrigger(AbstractTrigger):
     """Trigger that waits for a Kubernetes resource to match a condition.
 
@@ -161,7 +165,7 @@ class K8sTrigger(AbstractTrigger):
             )
 
             if resource_api.namespaced and not self._namespace:
-                raise ValueError(
+                raise _MissingNamespaceError(
                     f"{self._api_version}/{self._kind} is namespaced "
                     f"but no namespace was specified"
                 )
@@ -200,6 +204,9 @@ class K8sTrigger(AbstractTrigger):
                 self._kind,
             )
             met = False
+        except _MissingNamespaceError as e:
+            logging.error("k8s trigger configuration error: %s", e)
+            raise
         except (KeyError, IndexError, AttributeError, ValueError) as e:
             logging.debug(
                 "k8s trigger: field path '%s' not present on %s/%s: %s",
