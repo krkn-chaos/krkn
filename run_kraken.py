@@ -63,7 +63,7 @@ from krkn_lib.utils.functions import get_yaml_item_value
 
 from krkn.utils import TeeLogHandler, ErrorCollectionHandler, validate_junit_options, write_junit_file
 from krkn.health_checks import HealthCheckFactory
-from krkn.telemetry_helpers import collect_health_check_telemetry
+from krkn.telemetry_helpers import collect_health_check_telemetry, decode_chaos_telemetry
 from krkn.scenario_plugins.scenario_plugin_factory import (
     ScenarioPluginFactory,
     ScenarioPluginNotFound,
@@ -841,7 +841,7 @@ def main(options, command: Optional[str], out: Optional[dict] = None) -> int:
             chaos_telemetry.job_status = False
 
         telemetry_json = chaos_telemetry.to_json()
-        decoded_chaos_run_telemetry = ChaosRunTelemetry(json.loads(telemetry_json))
+        decoded_chaos_run_telemetry = decode_chaos_telemetry(json.loads(telemetry_json))
         if hist_window is not None:
             try:
                 apply_historical_resiliency(hist_window, resiliency_obj, prometheus, decoded_chaos_run_telemetry)
