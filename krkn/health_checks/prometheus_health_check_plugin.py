@@ -28,7 +28,7 @@ except ImportError:  # Older krkn-lib versions do not expose the renamed model y
             self.phase = kwargs.get("phase", "during")
 
 from krkn.health_checks.abstract_health_check_plugin import AbstractHealthCheckPlugin
-from krkn.prometheus.collector import slo_passed
+from krkn.prometheus.collector import format_prometheus_description, slo_passed
 
 
 class PrometheusHealthCheckPlugin(AbstractHealthCheckPlugin):
@@ -124,6 +124,14 @@ class PrometheusHealthCheckPlugin(AbstractHealthCheckPlugin):
                 passed = True if passed is None else passed
                 severity = check.get("severity", "warning")
                 message = check.get("description", name)
+                if not passed:
+                    formatted_name = format_prometheus_description(name, response)
+                    message = (
+                        formatted_name
+                        if message == name
+                        else format_prometheus_description(message, response)
+                    )
+                    name = formatted_name
                 alert = self._alert(name, severity, message, phase, passed)
                 if not config.get("only_failures", False) or not passed:
                     alerts.append(alert)
