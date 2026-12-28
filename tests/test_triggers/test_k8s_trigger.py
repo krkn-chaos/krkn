@@ -378,7 +378,8 @@ class TestK8sTriggerEvaluate(unittest.TestCase):
             "name": "nginx",
             "condition": "status.readyReplicas >= 1",
         }, kubecli=kubecli)
-        self.assertFalse(trigger.evaluate())
+        with self.assertRaisesRegex(ValueError, "namespaced but no namespace was specified"):
+            trigger.evaluate()
         mock_api.get.assert_not_called()
 
     def test_cluster_scoped_resource(self):
@@ -492,6 +493,50 @@ class TestK8sTriggerClientInit(unittest.TestCase):
 
         result = trigger._get_client()
         self.assertIs(result, mock_dyn)
+
+    def test_missing_field_path_still_returns_false(self):
+        mock_dyn = MagicMock()
+        mock_resource_api = MagicMock()
+        mock_resource_api.namespaced = True
+        mock_resource_api.get.return_value = {"status": {}}
+        mock_dyn.resources.get.return_value = mock_resource_api
+
+        kubecli = MagicMock()
+        kubecli.api_client = MagicMock()
+
+        trigger = K8sTrigger({
+            "type": "k8s",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "web",
+            "namespace": "default",
+            "condition": "status.readyReplicas >= 1",
+        }, kubecli=kubecli)
+        trigger._get_client = MagicMock(return_value=mock_dyn)
+
+        self.assertFalse(trigger.evaluate())
+
+    def test_valid_namespaced_resource_evaluates_true(self):
+        mock_dyn = MagicMock()
+        mock_resource_api = MagicMock()
+        mock_resource_api.namespaced = True
+        mock_resource_api.get.return_value = {"status": {"readyReplicas": 2}}
+        mock_dyn.resources.get.return_value = mock_resource_api
+
+        kubecli = MagicMock()
+        kubecli.api_client = MagicMock()
+
+        trigger = K8sTrigger({
+            "type": "k8s",
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "web",
+            "namespace": "default",
+            "condition": "status.readyReplicas >= 1",
+        }, kubecli=kubecli)
+        trigger._get_client = MagicMock(return_value=mock_dyn)
+
+        self.assertTrue(trigger.evaluate())
 
 
 if __name__ == "__main__":
