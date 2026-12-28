@@ -214,23 +214,23 @@ def metrics(
                         pass
         telemetry_json = json.loads(telemetry_json)
         for scenario in telemetry_json['scenarios']:
-            for k,v in scenario["affected_pods"].items():
+            for recovery_type, pods in scenario["affected_pods"].items():
                 metric_name = "affected_pods_recovery"
-                metric = {"metricName": metric_name, "type": k}
-                if type(v) is list:
-                    for pod in v:
-                        for k,v in pod.items():
-                            metric[k] = v
+                if type(pods) is list:
+                    for pod in pods:
+                        metric = {"metricName": metric_name, "type": recovery_type}
+                        for field_key, field_val in pod.items():
+                            metric[field_key] = field_val
                             metric['timestamp'] = str(datetime.datetime.now())
                         logging.debug("adding pod %s", metric)
                         metrics_list.append(metric.copy())
-            for k,v in scenario.get("affected_vmis", {}).items():
+            for recovery_type, vmis in scenario.get("affected_vmis", {}).items():
                 metric_name = "affected_vmis_recovery"
-                metric = {"metricName": metric_name, "type": k}
-                if type(v) is list:
-                    for vmi in v:
-                        for k,v in vmi.items():
-                            metric[k] = v
+                if type(vmis) is list:
+                    for vmi in vmis:
+                        metric = {"metricName": metric_name, "type": recovery_type}
+                        for field_key, field_val in vmi.items():
+                            metric[field_key] = field_val
                             metric['timestamp'] = str(datetime.datetime.now())
                         logging.debug("adding vmi %s", metric)
                         metrics_list.append(metric.copy())
