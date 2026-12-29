@@ -27,12 +27,13 @@ from krkn_lib.models.telemetry import ScenarioTelemetry
 from krkn_lib.telemetry.ocp import KrknTelemetryOpenshift
 
 from krkn.scenario_plugins.abstract_scenario_plugin import AbstractScenarioPlugin
-from krkn_lib.utils import get_yaml_item_value
+from krkn_lib.utils import get_random_string, get_yaml_item_value
 from krkn.rollback.config import RollbackContent
 from krkn.rollback.handler import set_rollback_context_decorator
 
 from krkn.scenario_plugins.node_actions.aws_node_scenarios import AWS
 from krkn.scenario_plugins.node_actions.gcp_node_scenarios import gcp_node_scenarios
+from krkn.scenario_plugins.node_actions.az_node_scenarios import Azure
 
 
 class ZoneOutageScenarioPlugin(AbstractScenarioPlugin):
@@ -56,6 +57,11 @@ class ZoneOutageScenarioPlugin(AbstractScenarioPlugin):
                     result = self.network_based_zone(scenario_config)
                     if result != 0:
                         return 1
+                elif cloud_type.lower() in ["azure", "az"]:
+                    self.cloud_object = Azure()
+                    result = self.network_based_zone_azure(scenario_config)
+                    if result != 0:
+                        return result
                 else:
                     kubecli = lib_telemetry.get_lib_kubernetes()
                     if cloud_type.lower() == "gcp":
@@ -189,6 +195,123 @@ class ZoneOutageScenarioPlugin(AbstractScenarioPlugin):
             logging.info("GCP zone outage rollback completed.")
         except Exception as e:
             logging.error("Failed to rollback GCP zone outage: %s" % e)
+            raise
+
+    def network_based_zone_azure(self, scenario_config: dict[str, any]) -> int:
+        """Isolate an Azure subnet for a while to simulate the outage of a zone.
+
+        A temporary deny-all NSG replaces the NSG of the subnet. After the configured
+        duration the original NSG is restored and the temporary one is deleted.
+
+        :param scenario_config: The zone_outage section of the scenario file.
+        :return: 0 on success, 1 if any step failed.
+        """
+        try:
+            resource_group = scenario_config["resource_group"]
+            vnet_name = scenario_config["vnet_name"]
+            subnet_name = scenario_config["subnet_name"]
+            duration = get_yaml_item_value(scenario_config, "duration", 60)
+            nsg_prefix = scenario_config.get("nsg_name_prefix", "chaos-zone-deny")
+            location = scenario_config.get("location") or self.cloud_object.get_subnet_location(
+                resource_group, vnet_name
+            )
+            # Unique per run, so an NSG that already exists is never overwritten or
+            # deleted. Azure limits NSG names to 80 characters.
+            nsg_name = f"{nsg_prefix}-{subnet_name}"[:74] + f"-{get_random_string(5)}"
+            original_nsg_id = self.cloud_object.get_subnet_nsg(resource_group, vnet_name, subnet_name)
+
+            # Set rollback callable before changing anything
+            rollback_data = {
+                "resource_group": resource_group,
+                "vnet_name": vnet_name,
+                "subnet_name": subnet_name,
+                "original_nsg_id": original_nsg_id,
+                "nsg_name": nsg_name,
+            }
+            encoded = base64.b64encode(
+                json.dumps(rollback_data).encode("utf-8")
+            ).decode("utf-8")
+            # skip_kubernetes: the isolated subnet may host the API server, so the
+            # rollback must only depend on the Azure API.
+            if not self.rollback_handler.set_rollback_callable(
+                self.rollback_azure_zone_outage,
+                RollbackContent(resource_identifier=encoded, skip_kubernetes=True),
+            ):
+                raise RuntimeError(
+                    "failed to register rollback, aborting before isolating the subnet"
+                )
+
+            chaos_nsg_id = self.cloud_object.create_subnet_deny_security_group(
+                resource_group, nsg_name, location
+            )
+            try:
+                self.cloud_object.update_subnet_nsg(
+                    resource_group, vnet_name, subnet_name, chaos_nsg_id
+                )
+                logging.info(
+                    f"Subnet {subnet_name} in VNet {vnet_name} isolated with NSG {nsg_name}, "
+                    f"waiting for {duration} seconds"
+                )
+                time.sleep(duration)
+            finally:
+                # If this fails too, krkn runs the rollback
+                self.cloud_object.update_subnet_nsg(
+                    resource_group, vnet_name, subnet_name, original_nsg_id
+                )
+                self.cloud_object.delete_security_group(resource_group, nsg_name)
+                logging.info(f"Subnet {subnet_name} restored and NSG {nsg_name} deleted")
+        except Exception as e:
+            logging.error(
+                f"Azure network-based zone outage scenario failed with exception: {e}"
+            )
+            return 1
+        return 0
+
+    @staticmethod
+    def rollback_azure_zone_outage(
+        rollback_content: RollbackContent,
+        lib_telemetry: KrknTelemetryOpenshift = None,
+    ):
+        """Rollback function to restore subnet NSG association after an Azure zone outage failure.
+
+        This function is copied into a standalone rollback file, so it has to import
+        everything it uses.
+
+        :param rollback_content: Rollback content containing encoded target IDs.
+        :param lib_telemetry: Instance of KrknTelemetryOpenshift (unused).
+        """
+        try:
+            import base64
+            import json
+            from krkn.scenario_plugins.node_actions.az_node_scenarios import Azure
+
+            decoded = base64.b64decode(
+                rollback_content.resource_identifier.encode("utf-8")
+            ).decode("utf-8")
+            rollback_data = json.loads(decoded)
+            resource_group = rollback_data["resource_group"]
+            vnet_name = rollback_data["vnet_name"]
+            subnet_name = rollback_data["subnet_name"]
+            original_nsg_id = rollback_data["original_nsg_id"]
+            nsg_name = rollback_data["nsg_name"]
+
+            cloud_object = Azure()
+            logging.info(
+                f"Rolling back Azure zone outage: restoring subnet {subnet_name} in VNet {vnet_name}"
+            )
+            # Failures are raised, not only logged, because krkn keeps the rollback file
+            # for a retry only if the rollback fails. Both steps can be repeated: Azure
+            # doesn't report an error for deleting an NSG that is already gone.
+            cloud_object.update_subnet_nsg(
+                resource_group, vnet_name, subnet_name, original_nsg_id
+            )
+            logging.info(f"Subnet {subnet_name} restored to original NSG: {original_nsg_id}")
+
+            cloud_object.delete_security_group(resource_group, nsg_name)
+            logging.info(f"Deleted temporary chaos NSG {nsg_name} during rollback")
+            logging.info("Azure zone outage rollback completed.")
+        except Exception as e:
+            logging.error(f"Failed to rollback Azure zone outage: {e}")
             raise
 
     def network_based_zone(self, scenario_config: dict[str, any]):

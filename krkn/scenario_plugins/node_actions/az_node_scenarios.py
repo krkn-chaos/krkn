@@ -20,7 +20,7 @@ from krkn.scenario_plugins.node_actions.abstract_node_scenarios import (
 )
 from azure.mgmt.compute import ComputeManagementClient
 from azure.mgmt.network import NetworkManagementClient
-from azure.mgmt.network.models import SecurityRule, Subnet
+from azure.mgmt.network.models import NetworkSecurityGroup, SecurityRule, Subnet
 
 from azure.identity import DefaultAzureCredential
 from krkn_lib.k8s import KrknKubernetes
@@ -183,6 +183,93 @@ class Azure:
                     affected_node.set_affected_node_status("terminated", end_time - start_time)
                 return True
 
+
+    def create_subnet_deny_security_group(self, resource_group, name, region):
+        """Create a network security group that denies all inbound and outbound traffic.
+
+        :param resource_group: Resource group to create the NSG in.
+        :param name: Name of the NSG. An existing NSG with this name is overwritten.
+        :param region: Azure region of the NSG, has to be the region of the VNet.
+        :return: Resource ID of the NSG.
+        """
+        inbound_rule = SecurityRule(
+            name="denyInbound",
+            source_address_prefix="*",
+            source_port_range="*",
+            destination_address_prefix="*",
+            destination_port_range="*",
+            priority=100,
+            protocol="*",
+            access="Deny",
+            direction="Inbound",
+        )
+        outbound_rule = SecurityRule(
+            name="denyOutbound",
+            source_address_prefix="*",
+            source_port_range="*",
+            destination_address_prefix="*",
+            destination_port_range="*",
+            priority=100,
+            protocol="*",
+            access="Deny",
+            direction="Outbound",
+        )
+        nsg = self.network_client.network_security_groups.begin_create_or_update(
+            resource_group,
+            name,
+            parameters={"location": region, "security_rules": [inbound_rule, outbound_rule]},
+        )
+        return nsg.result().id
+
+    def update_subnet_nsg(self, resource_group, vnet_name, subnet_name, nsg_id):
+        """Associate a network security group with a subnet and wait until it is applied.
+
+        :param resource_group: Resource group of the VNet.
+        :param vnet_name: Name of the VNet that contains the subnet.
+        :param subnet_name: Name of the subnet.
+        :param nsg_id: Resource ID of the NSG, or None to remove the current association.
+        """
+        subnet = self.network_client.subnets.get(
+            resource_group_name=resource_group,
+            virtual_network_name=vnet_name,
+            subnet_name=subnet_name,
+        )
+        subnet.network_security_group = NetworkSecurityGroup(id=nsg_id) if nsg_id else None
+        poller = self.network_client.subnets.begin_create_or_update(
+            resource_group_name=resource_group,
+            virtual_network_name=vnet_name,
+            subnet_name=subnet_name,
+            subnet_parameters=subnet,
+        )
+        poller.result()
+
+    def get_subnet_nsg(self, resource_group, vnet_name, subnet_name):
+        """Get the network security group associated with a subnet.
+
+        :param resource_group: Resource group of the VNet.
+        :param vnet_name: Name of the VNet that contains the subnet.
+        :param subnet_name: Name of the subnet.
+        :return: Resource ID of the NSG, or None if the subnet has none.
+        """
+        subnet = self.network_client.subnets.get(
+            resource_group_name=resource_group,
+            virtual_network_name=vnet_name,
+            subnet_name=subnet_name,
+        )
+        return subnet.network_security_group.id if subnet.network_security_group else None
+
+    def get_subnet_location(self, resource_group, vnet_name):
+        """Get the Azure region of a VNet, which is also the region of its subnets.
+
+        :param resource_group: Resource group of the VNet.
+        :param vnet_name: Name of the VNet.
+        :return: Name of the region, e.g. "eastus".
+        """
+        vnet = self.network_client.virtual_networks.get(
+            resource_group_name=resource_group,
+            virtual_network_name=vnet_name,
+        )
+        return vnet.location
 
     def create_security_group(self, resource_group, name, region, ip_address): 
 

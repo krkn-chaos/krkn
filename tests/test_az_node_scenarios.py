@@ -494,6 +494,60 @@ class TestAzure(unittest.TestCase):
         self.assertEqual(old_nsg, "/old-nsg-id")
         azure.network_client.subnets.begin_create_or_update.assert_called_once()
 
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_create_subnet_deny_security_group(self, mock_credential, mock_compute, mock_network):
+        """Test the zone outage NSG denies all traffic in both directions"""
+        azure = Azure()
+        create = azure.network_client.network_security_groups.begin_create_or_update
+        create.return_value.result.return_value.id = "/deny-nsg-id"
+
+        nsg_id = azure.create_subnet_deny_security_group("test-rg", "deny-nsg", "eastus")
+
+        self.assertEqual(nsg_id, "/deny-nsg-id")
+        parameters = create.call_args.kwargs["parameters"]
+        self.assertEqual(parameters["location"], "eastus")
+        self.assertEqual(
+            [(r.direction, r.access, r.protocol) for r in parameters["security_rules"]],
+            [("Inbound", "Deny", "*"), ("Outbound", "Deny", "*")],
+        )
+
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_update_subnet_nsg(self, mock_credential, mock_compute, mock_network):
+        """Test update_subnet_nsg sets, replaces and clears the subnet NSG"""
+        azure = Azure()
+        subnets = azure.network_client.subnets
+        subnet = Mock(network_security_group=None)
+        subnets.get.return_value = subnet
+
+        azure.update_subnet_nsg("test-rg", "test-vnet", "test-subnet", "/deny-nsg-id")
+        self.assertEqual(subnet.network_security_group.id, "/deny-nsg-id")
+
+        azure.update_subnet_nsg("test-rg", "test-vnet", "test-subnet", "/original-nsg-id")
+        self.assertEqual(subnet.network_security_group.id, "/original-nsg-id")
+
+        azure.update_subnet_nsg("test-rg", "test-vnet", "test-subnet", None)
+        self.assertIsNone(subnet.network_security_group)
+        self.assertEqual(subnets.begin_create_or_update.return_value.result.call_count, 3)
+
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.NetworkManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.ComputeManagementClient')
+    @patch('krkn.scenario_plugins.node_actions.az_node_scenarios.DefaultAzureCredential')
+    def test_get_subnet_nsg_and_location(self, mock_credential, mock_compute, mock_network):
+        """Test reading the subnet's current NSG and the VNet's region"""
+        azure = Azure()
+        azure.network_client.subnets.get.return_value.network_security_group.id = "/original-nsg-id"
+        azure.network_client.virtual_networks.get.return_value.location = "eastus"
+
+        self.assertEqual(azure.get_subnet_nsg("test-rg", "test-vnet", "test-subnet"), "/original-nsg-id")
+        self.assertEqual(azure.get_subnet_location("test-rg", "test-vnet"), "eastus")
+
+        azure.network_client.subnets.get.return_value.network_security_group = None
+        self.assertIsNone(azure.get_subnet_nsg("test-rg", "test-vnet", "test-subnet"))
+
 
 class TestAzureNodeScenarios(unittest.TestCase):
     """Test suite for azure_node_scenarios class"""
