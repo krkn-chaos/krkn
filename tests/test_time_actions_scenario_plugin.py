@@ -9,6 +9,7 @@ Usage:
 Assisted By: Claude Code
 """
 
+import datetime
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -164,6 +165,124 @@ class TestTimeActionsScenarioPlugin(unittest.TestCase):
         )
         
         self.assertEqual(result, "success")
+
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.time.sleep')
+    def test_pod_exec_handles_exceptions(self, mock_sleep):
+        """Test that pod_exec catches transient exceptions and retries"""
+        mock_kubecli = MagicMock()
+        mock_kubecli.exec_cmd_in_pod.side_effect = [Exception("Network error"), "Unauthorized", "success"]
+
+        result = self.plugin.pod_exec("pod", "cmd", "ns", "container", mock_kubecli)
+
+        self.assertEqual(result, "success")
+        self.assertEqual(mock_kubecli.exec_cmd_in_pod.call_count, 3)
+
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.time.sleep')
+    def test_pod_exec_returns_false_when_every_attempt_fails(self, mock_sleep):
+        """Test that pod_exec reports a command that never ran"""
+        mock_kubecli = MagicMock()
+        mock_kubecli.exec_cmd_in_pod.side_effect = Exception("(401) Unauthorized")
+
+        self.assertIs(self.plugin.pod_exec("pod", "cmd", "ns", "container", mock_kubecli), False)
+        self.assertEqual(mock_kubecli.exec_cmd_in_pod.call_count, 5)
+
+    POD_SCENARIO = {"action": "skew_date", "object_type": "pod", "namespace": "ns", "label_selector": "app=a"}
+
+    @staticmethod
+    def _kubecli_with_pods(*pods):
+        mock_kubecli = MagicMock()
+        mock_kubecli.list_pods.return_value = list(pods)
+        mock_kubecli.get_containers_in_pod.return_value = ["app"]
+        mock_kubecli.exec_cmd_in_pod.return_value = "Sat Jan  1 00:00:00 UTC 2000"
+        return mock_kubecli
+
+    def test_skew_time_sets_the_pod_clock(self):
+        """Test that the pod clock is set, not just printed"""
+        for action, command in (("skew_date", "date -s 2000-01-01"), ("skew_time", "date -s 01:01:01")):
+            mock_kubecli = self._kubecli_with_pods("pod-a")
+            scenario = {**self.POD_SCENARIO, "action": action}
+
+            self.assertEqual(self.plugin.skew_time(scenario, mock_kubecli), ("pod", [["pod-a", "ns", "app"]]))
+            mock_kubecli.exec_cmd_in_pod.assert_called_once_with(command, "pod-a", "ns", "app")
+
+    def test_skew_time_finds_all_containers_before_skewing(self):
+        """Test that no lookup is needed once a clock is wrong, as the API may reject it"""
+        mock_kubecli = self._kubecli_with_pods("pod-a", "pod-b")
+
+        self.plugin.skew_time(self.POD_SCENARIO, mock_kubecli)
+
+        calls = [c[0] for c in mock_kubecli.method_calls if c[0] in ("get_containers_in_pod", "exec_cmd_in_pod")]
+        self.assertEqual(calls, ["get_containers_in_pod"] * 2 + ["exec_cmd_in_pod"] * 2)
+
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.time.sleep')
+    def test_skew_time_waits_longer_only_after_a_clock_changed(self, mock_sleep):
+        """Test that a permanent error on the first pod fails fast"""
+        denied = Exception("impossible to determine the shell to run command")
+
+        for responses, attempts in (([denied] * 5, 5), (["Sat Jan  1 00:00:00 UTC 2000"] + [denied] * 30, 31)):
+            mock_kubecli = self._kubecli_with_pods("pod-a", "pod-b")
+            mock_kubecli.exec_cmd_in_pod.side_effect = responses
+
+            with self.assertRaises(RuntimeError):
+                self.plugin.skew_time(self.POD_SCENARIO, mock_kubecli)
+            self.assertEqual(mock_kubecli.exec_cmd_in_pod.call_count, attempts)
+
+    def test_skew_time_reports_missing_permission(self):
+        """Test that a container without SYS_TIME is reported instead of counted as skewed"""
+        mock_kubecli = self._kubecli_with_pods("pod-a")
+        mock_kubecli.exec_cmd_in_pod.return_value = (
+            "date: cannot set date: Operation not permitted\nSat Jan  1 00:00:00 UTC 2000"
+        )
+
+        with self.assertLogs(level="INFO") as logs:
+            self.plugin.skew_time(self.POD_SCENARIO, mock_kubecli)
+
+        output = "\n".join(logs.output)
+        self.assertIn("SYS_TIME", output)
+        self.assertNotIn("Reset date/time on pod", output)
+
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.time.sleep')
+    def test_skew_node_logs_a_command_that_never_ran(self, mock_sleep):
+        """Test that a failed node skew is still logged as an error"""
+        mock_kubecli = MagicMock()
+        mock_kubecli.exec_command_on_node.return_value = "Network time on: no"
+        mock_kubecli.exec_cmd_in_pod.side_effect = Exception("(401) Unauthorized")
+
+        with self.assertLogs(level="ERROR") as logs:
+            self.plugin.skew_node("test-node", "skew_date", mock_kubecli)
+
+        self.assertIn("failed to execute skew command", logs.output[0])
+
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.time.sleep')
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.datetime')
+    def test_check_date_time_retries_until_the_clock_is_back(self, mock_datetime, mock_sleep):
+        """Test that exec errors while the clock recovers are retried"""
+        skewed, start, reset, now = (datetime.datetime(year, 1, 1) for year in (2000, 2026, 2027, 2028))
+
+        for object_type, names in (("node", ["test-node"]), ("pod", [["test-pod", "ns", "app"]])):
+            with self.subTest(object_type), patch.object(
+                self.plugin, "string_to_date", side_effect=lambda output: reset if output == "reset" else skewed
+            ):
+                mock_datetime.datetime.now.return_value.replace.side_effect = [start] + [now] * 5
+                mock_kubecli = MagicMock()
+                mock_kubecli.exec_command_on_node.return_value = "skewed"
+                mock_kubecli.exec_cmd_in_pod.side_effect = [
+                    Exception("(401) Unauthorized"), "skewed", Exception("TLS handshake error"), "reset",
+                ]
+
+                self.assertEqual(self.plugin.check_date_time(object_type, names, mock_kubecli), [])
+                self.assertEqual(mock_kubecli.exec_cmd_in_pod.call_count, 4)
+
+    @patch('krkn.scenario_plugins.time_actions.time_actions_scenario_plugin.time.sleep')
+    def test_check_date_time_fails_if_the_clock_stays_unreachable(self, mock_sleep):
+        """Test that a clock that can't be read is a failure, not a reset"""
+        for object_type, names in (("node", ["test-node"]), ("pod", [["test-pod", "ns", "app"]])):
+            with self.subTest(object_type):
+                mock_kubecli = MagicMock()
+                mock_kubecli.exec_command_on_node.return_value = "Mon Jan  1 00:00:00 UTC 2001"
+                mock_kubecli.exec_cmd_in_pod.side_effect = Exception("(401) Unauthorized")
+                with self.assertRaisesRegex(RuntimeError, f"test-{object_type}"):
+                    self.plugin.check_date_time(object_type, names, mock_kubecli)
 
 
 if __name__ == "__main__":
