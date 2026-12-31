@@ -361,13 +361,18 @@ sleep {params.duration}
             # Verify guest authentication before registering rollback. If SSH
             # cannot authenticate, there is no guest-side change to clean up.
             _run_virtctl(params, "true", timeout=20)
-            self.rollback_handler.set_rollback_callable(
+            if not self.rollback_handler.set_rollback_callable(
                 self.rollback_guest_storage,
                 RollbackContent(
                     namespace=params.namespace,
                     resource_identifier=encode_rollback_data(asdict(params)),
                 ),
-            )
+            ):
+                logging.error(
+                    "VmiPvcFillScenarioPlugin failed to register rollback, "
+                    "aborting before filling guest block PVC"
+                )
+                return 1
             logging.info(
                 "Starting VMI block PVC fill: target=%s%%, duration=%ss",
                 params.fill_percentage,
@@ -414,13 +419,17 @@ sleep {params.duration}
         )
 
         def register_rollback(data):
-            self.rollback_handler.set_rollback_callable(
+            if not self.rollback_handler.set_rollback_callable(
                 self.rollback_filesystem_fill,
                 RollbackContent(
                     namespace=params.namespace,
                     resource_identifier=encode_rollback_data(data),
                 ),
-            )
+            ):
+                raise RuntimeError(
+                    "VmiPvcFillScenarioPlugin failed to register rollback context. "
+                    "Aborting scenario."
+                )
 
         result, _ = fill_filesystem_pvc(
             lib_telemetry.get_lib_kubernetes(),
