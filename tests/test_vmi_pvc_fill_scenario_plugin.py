@@ -173,7 +173,9 @@ class TestVmiPvcFillScenarioPlugin(unittest.TestCase):
         }
         telemetry = MagicMock()
         telemetry.get_lib_kubernetes.return_value = lib_k8s
-
+        self.plugin.rollback_handler.set_rollback_callable = MagicMock(
+            return_value=True
+        )
         result = self.plugin.run(
             "run-id", self._scenario_file(), telemetry, MagicMock()
         )
@@ -407,6 +409,99 @@ class TestVmiPvcFillScenarioPlugin(unittest.TestCase):
         self.assertEqual(result, 1)
         mock_virtctl.assert_not_called()
 
+    @patch("krkn.scenario_plugins.vmi_pvc_fill.vmi_pvc_fill_scenario_plugin._run_virtctl")
+    def test_block_pvc_aborts_when_rollback_registration_fails(self, mock_virtctl):
+        lib_k8s = MagicMock()
+        lib_k8s.get_kubeconfig_path.return_value = "/tmp/test-kubeconfig"
+        lib_k8s.get_vmi.return_value = {
+            "status": {"phase": "Running", "nodeName": "worker-1"}
+        }
+        lib_k8s.list_pods.return_value = ["virt-launcher-vm1"]
+        lib_k8s.cli.read_namespaced_pod.return_value = {
+            "metadata": {"uid": "uid-vm1"},
+            "status": {"phase": "Running"},
+            "spec": {
+                "nodeName": "worker-1",
+                "volumes": [{
+                    "name": "disk",
+                    "persistentVolumeClaim": {"claimName": "vm-disk"},
+                }],
+                "containers": [{
+                    "name": "compute",
+                    "volumeDevices": [{
+                        "name": "disk",
+                        "devicePath": "/dev/vdb",
+                    }],
+                }],
+            },
+        }
+        telemetry = MagicMock()
+        telemetry.get_lib_kubernetes.return_value = lib_k8s
+        self.plugin.rollback_handler.set_rollback_callable = MagicMock(
+            return_value=False
+        )
+
+        result = self.plugin.run(
+            "run-id", self._scenario_file(), telemetry, MagicMock()
+        )
+
+        self.assertEqual(result, 1)
+        # Only the initial SSH auth check ("true") runs; the fill command never runs.
+        mock_virtctl.assert_called_once()
+        self.assertEqual(mock_virtctl.call_args.args[1], "true")
+
+    @patch("krkn.scenario_plugins.vmi_pvc_fill.vmi_pvc_fill_scenario_plugin.fill_filesystem_pvc")
+    def test_filesystem_pvc_aborts_when_rollback_registration_fails(self, mock_fill):
+        self.config["vmi_pvc_fill_scenario"].update({
+            "pvc_name": "filesystem-pvc",
+            "device_path": "",
+        })
+        fill_data = {
+            "pod_name": "virt-launcher-vm1",
+            "namespace": "default",
+            "container_name": "app",
+            "mount_path": "/data",
+            "file_name": "kraken.tmp",
+            "full_path": "/data/kraken.tmp",
+        }
+
+        def fill(*args, on_file_created=None, **kwargs):
+            on_file_created(fill_data)
+            return 0, None
+
+        mock_fill.side_effect = fill
+        lib_k8s = MagicMock()
+        lib_k8s.get_vmi.return_value = {
+            "status": {"phase": "Running", "nodeName": "worker-1"}
+        }
+        lib_k8s.list_pods.return_value = ["virt-launcher-vm1"]
+        lib_k8s.cli.read_namespaced_pod.return_value = {
+            "metadata": {"uid": "uid-vm1"},
+            "status": {"phase": "Running"},
+            "spec": {
+                "nodeName": "worker-1",
+                "volumes": [{
+                    "name": "disk",
+                    "persistentVolumeClaim": {"claimName": "filesystem-pvc"},
+                }],
+                "containers": [{
+                    "name": "app",
+                    "volumeMounts": [{"name": "disk", "mountPath": "/data"}],
+                }],
+            },
+        }
+        telemetry = MagicMock()
+        telemetry.get_lib_kubernetes.return_value = lib_k8s
+        self.plugin.rollback_handler.set_rollback_callable = MagicMock(
+            return_value=False
+        )
+
+        result = self.plugin.run(
+            "run-id", self._scenario_file(), telemetry, MagicMock()
+        )
+
+        self.assertEqual(result, 1)
+        self.plugin.rollback_handler.set_rollback_callable.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()
