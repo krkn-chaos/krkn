@@ -432,10 +432,9 @@ class Resiliency:
             if not (isinstance(alert, dict) and "expr" in alert and "severity" in alert):
                 logging.warning("Skipping invalid alert entry at index %d: %s", idx, alert)
                 continue
-            base_name = alert.get("description") or f"slo_{idx}"
-            if isinstance(base_name, (dict, list)):
-                # e.g. an unquoted {$value}, which YAML parses as a dict
-                base_name = str(base_name)
+            # str() because YAML can parse a description as another type, e.g. an
+            # unquoted {$value} is a dict, which can't be used as a key.
+            base_name = str(alert.get("description") or f"slo_{idx}")
             # Results are keyed by name, so two SLOs must never share one.
             name = base_name
             occurrence = 1

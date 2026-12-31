@@ -174,6 +174,7 @@ class TestResiliencyInit(unittest.TestCase):
             ["x", "x (2)", "x"],
             ["x", "x", "x (2)"],
             ["slo_1", None],
+            [5, "5"],  # the same key once the report is written as JSON
         ):
             with self.subTest(descriptions=descriptions):
                 raw_alerts = [
@@ -181,7 +182,8 @@ class TestResiliencyInit(unittest.TestCase):
                     for description in descriptions
                 ]
                 names = [slo["name"] for slo in Resiliency._normalise_alerts(raw_alerts)]
-                self.assertEqual(len(set(names)), len(descriptions), names)
+                report = json.loads(json.dumps({name: True for name in names}))
+                self.assertEqual(len(report), len(descriptions), names)
 
     def test_normalise_alerts_accepts_unquoted_placeholder_description(self):
         """An unquoted {$value} is parsed as a dict, which can't be used as a key."""
