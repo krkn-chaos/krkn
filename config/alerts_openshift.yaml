@@ -75,7 +75,7 @@
   severity: warning
 
 - expr: up{namespace=~"openshift-etcd"} == 0
-  description: "{{$labels.namespace}}/{{$labels.pod}} down"
+  description: "etcd {{$labels.namespace}}/{{$labels.pod}} down"
   severity: warning
 
 - expr: up{namespace=~"openshift-.*(kube-controller-manager|scheduler|controller-manager|sdn|ovn-kubernetes|dns)"} == 0
@@ -121,11 +121,11 @@
 
 # Openshift kube API server CPU and memory usage increase
 - expr: sum(rate(container_cpu_usage_seconds_total{image!='', namespace='openshift-kube-apiserver', container='kube-apiserver'}[1m])) * 100 / sum(machine_cpu_cores) > 5
-  description: openshift apiserver cpu usage increased significantly by {{$value}}%
+  description: openshift kube-apiserver cpu usage increased significantly by {{$value}}%
   severity: critical
 
 - expr: (sum(deriv(container_memory_usage_bytes{namespace='openshift-kube-apiserver', container='kube-apiserver'}[5m]))) * 100 / sum(node_memory_MemTotal_bytes) > 5
-  description: openshift apiserver memory usage increased significantly by {{$value}}%
+  description: openshift kube-apiserver memory usage increased significantly by {{$value}}%
   severity: critical
 
 # Master node CPU usage increase

@@ -28,8 +28,11 @@ import datetime
 import json
 import os
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
+
+import yaml
 
 from krkn.resiliency.resiliency import Resiliency
 
@@ -147,6 +150,92 @@ class TestResiliencyInit(unittest.TestCase):
 
         self.assertEqual(normalized[0]["weight"], 10)
         self.assertEqual(normalized[1]["weight"], 0.5)
+
+    def test_normalise_alerts_gives_repeated_descriptions_unique_names(self):
+        """SLO results are keyed by name, so a repeated description needs its own name."""
+        raw_alerts = [
+            {"expr": "a", "severity": "critical", "description": "CPU high"},
+            {"expr": "b", "severity": "critical", "description": "CPU high"},
+            {"expr": "c", "severity": "warning", "description": "CPU high"},
+        ]
+
+        with patch('krkn.resiliency.resiliency.logging') as mock_logging:
+            normalized = Resiliency._normalise_alerts(raw_alerts)
+
+        self.assertEqual(
+            [(slo["name"], slo["expr"]) for slo in normalized],
+            [("CPU high", "a"), ("CPU high (2)", "b"), ("CPU high (3)", "c")],
+        )
+        self.assertEqual(mock_logging.warning.call_count, 2)
+
+    def test_normalise_alerts_unique_name_does_not_clash_with_other_names(self):
+        """A generated name must not collide with a description or a slo_<index> name."""
+        for descriptions in (
+            ["x", "x (2)", "x"],
+            ["x", "x", "x (2)"],
+            ["slo_1", None],
+        ):
+            with self.subTest(descriptions=descriptions):
+                raw_alerts = [
+                    {"expr": "up", "severity": "warning", "description": description}
+                    for description in descriptions
+                ]
+                names = [slo["name"] for slo in Resiliency._normalise_alerts(raw_alerts)]
+                self.assertEqual(len(set(names)), len(descriptions), names)
+
+    def test_normalise_alerts_accepts_unquoted_placeholder_description(self):
+        """An unquoted {$value} is parsed as a dict, which can't be used as a key."""
+        raw_alerts = yaml.safe_load(
+            "- {expr: a, severity: warning, description: {$value}}\n"
+            "- {expr: b, severity: warning, description: [etcd]}\n"
+        )
+
+        names = [slo["name"] for slo in Resiliency._normalise_alerts(raw_alerts)]
+
+        self.assertEqual(names, ["{'$value': None}", "['etcd']"])
+
+    def test_failing_slo_counts_when_another_has_the_same_description(self):
+        """A failing SLO lowers the score whichever of the two queries finishes last."""
+        alerts = [
+            {"expr": "failing", "severity": "critical", "description": "CPU high"},
+            {"expr": "passing", "severity": "critical", "description": "CPU high"},
+        ]
+        start = datetime.datetime(2026, 1, 1)
+        for slow in ("failing", "passing"):
+            with self.subTest(finishes_last=slow), tempfile.NamedTemporaryFile(
+                mode="w", suffix=".yaml"
+            ) as alerts_file:
+                yaml.dump(alerts, alerts_file)
+                alerts_file.flush()
+
+                def query(expr, **_):
+                    if expr == slow:
+                        time.sleep(0.1)
+                    return [{"metric": {}, "values": [[0, "1"]]}] if expr == "failing" else []
+
+                prometheus = Mock()
+                prometheus.process_prom_query_in_range.side_effect = query
+                resiliency = Resiliency(alerts_file.name)
+                resiliency.add_scenario_report(
+                    scenario_name="pod",
+                    prom_cli=prometheus,
+                    start_time=start,
+                    end_time=start + datetime.timedelta(minutes=1),
+                )
+
+                report = resiliency.scenario_reports[0]
+                self.assertEqual(report["breakdown"]["passed"], 1)
+                self.assertEqual(report["breakdown"]["failed"], 1)
+                self.assertEqual(report["score"], 50)
+
+    def test_shipped_alert_profiles_have_unique_descriptions(self):
+        """The shipped profiles are used for scoring, so no description may repeat."""
+        config_dir = os.path.join(os.path.dirname(__file__), "..", "config")
+        for profile in ("alerts.yaml", "alerts_openshift.yaml"):
+            with self.subTest(profile=profile), open(os.path.join(config_dir, profile)) as f:
+                descriptions = [alert["description"] for alert in yaml.safe_load(f)]
+                repeated = {d for d in descriptions if descriptions.count(d) > 1}
+                self.assertEqual(repeated, set())
 
 
 class TestResiliencyCalculateScore(unittest.TestCase):
