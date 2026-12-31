@@ -427,11 +427,26 @@ class Resiliency:
             raise ValueError("SLO configuration must be a list under key 'slos' or top-level list")
 
         slos: List[Dict[str, Any]] = []
+        used_names = set()
         for idx, alert in enumerate(raw_alerts):
             if not (isinstance(alert, dict) and "expr" in alert and "severity" in alert):
                 logging.warning("Skipping invalid alert entry at index %d: %s", idx, alert)
                 continue
-            name = alert.get("description") or f"slo_{idx}"
+            # str() because YAML can parse a description as another type, e.g. an
+            # unquoted {$value} is a dict, which can't be used as a key.
+            base_name = str(alert.get("description") or f"slo_{idx}")
+            # Results are keyed by name, so two SLOs must never share one.
+            name = base_name
+            occurrence = 1
+            while name in used_names:
+                occurrence += 1
+                name = f"{base_name} ({occurrence})"
+            if occurrence > 1:
+                logging.warning(
+                    "SLO name '%s' is already in use, the entry at index %d is reported as '%s'",
+                    base_name, idx, name,
+                )
+            used_names.add(name)
             slos.append(
                 {
                     "name": name,
