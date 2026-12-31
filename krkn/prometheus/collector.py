@@ -163,6 +163,18 @@ def evaluate_slos(
 
     logging.info("Evaluating %d SLOs over window %s – %s", len(slo_list), start_time, end_time)
 
+    if (start_time.tzinfo is None) != (end_time.tzinfo is None):
+        raise ValueError("start_time and end_time must both be timezone-aware or both be naive")
+    max_chunk = datetime.timedelta(seconds=100_000)
+    chunks: List[Tuple[datetime.datetime, datetime.datetime]] = []
+    cursor = start_time
+    while cursor < end_time:
+        chunk_end = min(cursor + max_chunk, end_time)
+        chunks.append((cursor, chunk_end))
+        cursor = chunk_end
+    if not chunks:
+        chunks = [(start_time, end_time)]
+
     def _eval_single(slo: Dict[str, Any]) -> Tuple[str, bool, Optional[str]]:
         try:
             expr = slo["expr"]
@@ -172,19 +184,22 @@ def evaluate_slos(
                 f"Malformed SLO definition (missing key {exc}): {slo!r}"
             ) from exc
         try:
-            response = prom_cli.process_prom_query_in_range(
-                expr,
-                start_time=start_time,
-                end_time=end_time,
-            )
-            passed = slo_passed(response)
-            if passed is None:
+            any_data = False
+            for chunk_start, chunk_end in chunks:
+                response = prom_cli.process_prom_query_in_range(
+                    expr,
+                    start_time=chunk_start,
+                    end_time=chunk_end,
+                )
+                passed = slo_passed(response)
+                if passed is not None:
+                    any_data = True
+                if passed is False:
+                    rendered = format_prometheus_description(name, response)
+                    return name, False, (rendered if rendered != name else None)
+            if not any_data:
                 logging.debug("SLO '%s' query returned no data; assuming pass.", name)
-                return name, True, None
-            if passed is False:
-                rendered = format_prometheus_description(name, response)
-                return name, False, (rendered if rendered != name else None)
-            return name, passed, None
+            return name, True, None
         except Exception as exc:
             logging.error("PromQL query failed for SLO '%s': %s", name, exc)
             return name, False, None
