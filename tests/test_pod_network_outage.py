@@ -27,11 +27,64 @@ import unittest
 from unittest.mock import MagicMock
 
 from krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin import (
+    EgressParams,
+    IngressParams,
+    check_cookie,
     get_test_pods,
+    list_bridges,
+    pod_egress_shaping,
+    pod_ingress_shaping,
 )
 
 
 class TestPodNetworkOutage(unittest.TestCase):
+    def test_check_cookie_does_not_duplicate_chroot(self):
+        mock_kubecli = MagicMock()
+        mock_kubecli.exec_cmd_in_pod.return_value = "cookie=0x1"
+        mock_template = MagicMock()
+        mock_template.render.return_value = "metadata:\n  name: test"
+
+        check_cookie("node-1", mock_template, "br-int", 1234, mock_kubecli, "img")
+
+        cmd = mock_kubecli.exec_cmd_in_pod.call_args.args[0]
+        self.assertEqual(cmd[0], "/host")
+        self.assertEqual(
+            mock_kubecli.exec_cmd_in_pod.call_args.kwargs.get("base_command"),
+            "chroot",
+        )
+
+    def test_check_cookie_raises_instead_of_sys_exit(self):
+        mock_kubecli = MagicMock()
+        mock_kubecli.exec_cmd_in_pod.return_value = ""
+        mock_template = MagicMock()
+        mock_template.render.return_value = "metadata:\n  name: test"
+
+        with self.assertRaises(RuntimeError):
+            check_cookie("node-1", mock_template, "br-int", 1234, mock_kubecli, "img")
+
+    def test_list_bridges_raises_instead_of_sys_exit(self):
+        mock_kubecli = MagicMock()
+        mock_kubecli.exec_cmd_in_pod.return_value = ""
+        mock_template = MagicMock()
+        mock_template.render.return_value = "metadata:\n  name: test"
+
+        with self.assertRaises(RuntimeError):
+            list_bridges("node-1", mock_template, mock_kubecli, "img")
+
+    def test_pod_egress_shaping_returns_error_when_network_params_none(self):
+        params = EgressParams(namespace="default", pod_name="app-0")
+
+        output_id, _ = pod_egress_shaping(params)
+
+        self.assertEqual(output_id, "error")
+
+    def test_pod_ingress_shaping_returns_error_when_network_params_none(self):
+        params = IngressParams(namespace="default", pod_name="app-0")
+
+        output_id, _ = pod_ingress_shaping(params)
+
+        self.assertEqual(output_id, "error")
+
     def test_list_pods_with_exclude_label(self):
         """Test that get_test_pods passes exclude_label to kubecli.list_pods"""
         mock_kubecli = MagicMock()
