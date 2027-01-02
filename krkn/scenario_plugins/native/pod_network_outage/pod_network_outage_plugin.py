@@ -12,7 +12,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import sys
 import os
 import typing
 import yaml
@@ -708,8 +707,7 @@ def list_bridges(node: str, pod_template, kubecli: KrknKubernetes, image: str) -
         )
 
         if not output:
-            logging.error(f"Exception occurred while executing command {cmd} in pod")
-            sys.exit(1)
+            raise RuntimeError(f"Empty output while executing command {cmd} in pod")
 
         bridges = output.split("\n")
 
@@ -755,7 +753,6 @@ def check_cookie(
     pod_name = f"modtools-{pod_name_regex}"
     try:
         cmd = [
-            "chroot",
             "/host",
             "ovs-ofctl",
             "-O",
@@ -769,8 +766,7 @@ def check_cookie(
         )
 
         if not output:
-            logging.error(f"Exception occurred while executing command {cmd} in pod")
-            sys.exit(1)
+            raise RuntimeError(f"Empty output while executing command {cmd} in pod")
 
         flow_list = output.split("\n")
 
@@ -1369,6 +1365,7 @@ def pod_egress_shaping(
     if params.kraken_config:
         publish = True
 
+    kubecli = None
     try:
         ip_set = set()
         node_dict = {}
@@ -1446,7 +1443,8 @@ def pod_egress_shaping(
         return "error", PodEgressNetShapingErrorOutput(format_exc())
     finally:
         logging.info("Deleting jobs(if any)")
-        delete_jobs(kubecli, job_list[:])
+        if kubecli is not None:
+            delete_jobs(kubecli, job_list[:])
 
 
 @dataclass
@@ -1648,6 +1646,7 @@ def pod_ingress_shaping(
     if params.kraken_config:
         publish = True
 
+    kubecli = None
     try:
         ip_set = set()
         node_dict = {}
@@ -1727,6 +1726,7 @@ def pod_ingress_shaping(
         logging.error("Pod network Shaping scenario exiting due to Exception - %s" % e)
         return "error", PodIngressNetShapingErrorOutput(format_exc())
     finally:
-        delete_virtual_interfaces(kubecli, node_dict.keys(), pod_module_template, test_image)
-        logging.info("Deleting jobs(if any)")
-        delete_jobs(kubecli, job_list[:])
+        if kubecli is not None:
+            delete_virtual_interfaces(kubecli, node_dict.keys(), pod_module_template, test_image)
+            logging.info("Deleting jobs(if any)")
+            delete_jobs(kubecli, job_list[:])
