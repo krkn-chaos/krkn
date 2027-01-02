@@ -1647,7 +1647,6 @@ def pod_ingress_shaping(
         publish = True
 
     kubecli = None
-    node_dict = {}
     try:
         ip_set = set()
         node_dict = {}

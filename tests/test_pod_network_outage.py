@@ -24,7 +24,7 @@ Assisted By: Claude Code
 """
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin import (
     EgressParams,
@@ -155,6 +155,128 @@ class TestPodNetworkOutage(unittest.TestCase):
 
         # Verify the result contains only the specified pod
         self.assertEqual(result, ["pod1"])
+
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.delete_jobs"
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.wait_for_job",
+        side_effect=RuntimeError("wait failed"),
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.apply_net_policy",
+        return_value=["egress-job-1"],
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.check_bridge_interface"
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.get_test_pods",
+        return_value=["app-0"],
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.get_bridge_name",
+        return_value="br-int",
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.KrknKubernetes"
+    )
+    def test_pod_egress_shaping_cleans_up_jobs_after_wait_failure(
+        self,
+        mock_krkn_k8s,
+        mock_get_bridge_name,
+        mock_get_test_pods,
+        mock_check_bridge,
+        mock_apply_net_policy,
+        mock_wait_for_job,
+        mock_delete_jobs,
+    ):
+        """Test that delete_jobs runs when wait_for_job fails after kubecli is initialized"""
+        mock_kubecli = MagicMock()
+        mock_pod = MagicMock()
+        mock_pod.status.pod_ip = "10.0.0.1"
+        mock_pod.spec.node_name = "node-1"
+        mock_pod.metadata.labels = {"app": "test"}
+        mock_kubecli.read_pod.return_value = mock_pod
+        mock_krkn_k8s.return_value = mock_kubecli
+
+        params = EgressParams(
+            namespace="default",
+            pod_name="app-0",
+            network_params={"latency": "100ms"},
+            execution_type="parallel",
+        )
+
+        output_id, _ = pod_egress_shaping(params)
+
+        self.assertEqual(output_id, "error")
+        mock_wait_for_job.assert_called_once()
+        mock_delete_jobs.assert_called_once_with(mock_kubecli, ["egress-job-1"])
+
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.delete_jobs"
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.delete_virtual_interfaces"
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.wait_for_job",
+        side_effect=RuntimeError("wait failed"),
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.apply_ingress_policy",
+        return_value=["ingress-job-1"],
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.check_bridge_interface"
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.get_test_pods",
+        return_value=["app-0"],
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.get_bridge_name",
+        return_value="br-int",
+    )
+    @patch(
+        "krkn.scenario_plugins.native.pod_network_outage.pod_network_outage_plugin.KrknKubernetes"
+    )
+    def test_pod_ingress_shaping_cleans_up_after_wait_failure(
+        self,
+        mock_krkn_k8s,
+        mock_get_bridge_name,
+        mock_get_test_pods,
+        mock_check_bridge,
+        mock_apply_ingress_policy,
+        mock_wait_for_job,
+        mock_delete_ifb,
+        mock_delete_jobs,
+    ):
+        """Test that interface and job cleanup run when wait_for_job fails after kubecli is initialized"""
+        mock_kubecli = MagicMock()
+        mock_pod = MagicMock()
+        mock_pod.status.pod_ip = "10.0.0.1"
+        mock_pod.spec.node_name = "node-1"
+        mock_pod.metadata.labels = {"app": "test"}
+        mock_kubecli.read_pod.return_value = mock_pod
+        mock_krkn_k8s.return_value = mock_kubecli
+
+        params = IngressParams(
+            namespace="default",
+            pod_name="app-0",
+            network_params={"latency": "100ms"},
+            execution_type="parallel",
+        )
+
+        output_id, _ = pod_ingress_shaping(params)
+
+        self.assertEqual(output_id, "error")
+        mock_wait_for_job.assert_called_once()
+        mock_delete_ifb.assert_called_once()
+        self.assertEqual(mock_delete_ifb.call_args.args[0], mock_kubecli)
+        self.assertEqual(list(mock_delete_ifb.call_args.args[1]), ["node-1"])
+        self.assertEqual(mock_delete_ifb.call_args.args[3], params.image)
+        mock_delete_jobs.assert_called_once_with(mock_kubecli, ["ingress-job-1"])
 
 
 if __name__ == "__main__":
