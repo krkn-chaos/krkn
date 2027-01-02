@@ -534,7 +534,10 @@ class TestSecureTempDirectories:
 
 
 class TestApplicationOutageRollback:
+    """Tests for application outage network policy rollback failure propagation."""
+
     def test_rollback_network_policy_reraises_on_failure(self):
+        """Verify rollback_network_policy re-raises exceptions instead of swallowing them."""
         from unittest.mock import MagicMock
 
         from krkn.rollback.config import RollbackContent
@@ -552,6 +555,7 @@ class TestApplicationOutageRollback:
             ApplicationOutageScenarioPlugin.rollback_network_policy(content, mock_telemetry)
 
     def test_execute_rollback_keeps_version_file_on_failure_and_renames_on_success(self):
+        """Verify failed rollback keeps version file for retry and renames to .executed on success."""
         from unittest.mock import MagicMock, patch
 
         from krkn.rollback.config import RollbackContent
