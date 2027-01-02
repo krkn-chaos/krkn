@@ -531,3 +531,72 @@ class TestSecureTempDirectories:
         """When user provides an explicit path, no fallback is triggered."""
         explicit_path = "/some/user/chosen/path"
         assert explicit_path  # truthy, so no fallback
+
+
+class TestApplicationOutageRollback:
+    def test_rollback_network_policy_reraises_on_failure(self):
+        from unittest.mock import MagicMock
+
+        from krkn.rollback.config import RollbackContent
+        from krkn.scenario_plugins.application_outage.application_outage_scenario_plugin import (
+            ApplicationOutageScenarioPlugin,
+        )
+
+        mock_telemetry = MagicMock()
+        mock_telemetry.get_lib_kubernetes.return_value.delete_net_policy.side_effect = RuntimeError(
+            "forbidden"
+        )
+        content = RollbackContent(namespace="default", resource_identifier="krkn-deny")
+
+        with pytest.raises(RuntimeError, match="forbidden"):
+            ApplicationOutageScenarioPlugin.rollback_network_policy(content, mock_telemetry)
+
+    def test_execute_rollback_keeps_version_file_on_failure_and_renames_on_success(self):
+        from unittest.mock import MagicMock, patch
+
+        from krkn.rollback.config import RollbackContent
+        from krkn.scenario_plugins.application_outage.application_outage_scenario_plugin import (
+            ApplicationOutageScenarioPlugin,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            version_file = os.path.join(tmpdir, "app_outage.py")
+            with open(version_file, "w") as f:
+                f.write("# rollback version file\n")
+
+            content = RollbackContent(namespace="default", resource_identifier="krkn-deny")
+            mock_telemetry = MagicMock()
+            mock_telemetry.get_lib_kubernetes.return_value.delete_net_policy.side_effect = RuntimeError(
+                "forbidden"
+            )
+
+            with patch(
+                "krkn.rollback.handler._parse_rollback_module",
+                return_value=(ApplicationOutageScenarioPlugin.rollback_network_policy, content),
+            ), patch(
+                "krkn.rollback.handler.RollbackConfig.search_rollback_version_files",
+                return_value=[version_file],
+            ):
+                with pytest.raises(RollbackError):
+                    execute_rollback_version_files(
+                        mock_telemetry, run_uuid="run-1", ignore_auto_rollback_config=True
+                    )
+
+            assert os.path.exists(version_file)
+            assert not os.path.exists(f"{version_file}.executed")
+
+            # Now succeed on retry
+            mock_telemetry.get_lib_kubernetes.return_value.delete_net_policy.side_effect = None
+            with patch(
+                "krkn.rollback.handler._parse_rollback_module",
+                return_value=(ApplicationOutageScenarioPlugin.rollback_network_policy, content),
+            ), patch(
+                "krkn.rollback.handler.RollbackConfig.search_rollback_version_files",
+                return_value=[version_file],
+            ):
+                execute_rollback_version_files(
+                    mock_telemetry, run_uuid="run-1", ignore_auto_rollback_config=True
+                )
+
+            assert not os.path.exists(version_file)
+            assert os.path.exists(f"{version_file}.executed")

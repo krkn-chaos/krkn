@@ -161,6 +161,7 @@ class ApplicationOutageScenarioPlugin(AbstractScenarioPlugin):
             logging.info("Network policy rollback completed successfully.")
         except Exception as e:
             logging.error(f"Failed to rollback network policy: {e}")
+            raise
 
     def get_scenario_types(self) -> list[str]:
         return ["application_outages_scenarios"]
